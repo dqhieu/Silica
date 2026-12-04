@@ -85,6 +85,11 @@ final class EditorTextView: NSTextView {
         if hasExtraCarets { updateCaretIndicators() }
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observeFocusForCarets()
+    }
+
     override func becomeFirstResponder() -> Bool {
         defer { if hasExtraCarets { updateCaretIndicators() } }
         return super.becomeFirstResponder()
@@ -106,6 +111,7 @@ final class EditorTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawExtraSelections(in: dirtyRect)
         if showsIndentGuides {
             drawIndentGuides(in: dirtyRect)
         }

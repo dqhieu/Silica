@@ -3,17 +3,47 @@ import AppKit
 /// Extra carets: Add Caret Above and Below (⌥⌘↑, ⌥⌘↓) put a caret on the line above
 /// the top caret or below the bottom one, at the column the first caret was in (or the
 /// line's end, if it's shorter). Typing, pasting, Return, Tab and Delete then edit at
-/// every caret in one undoable step, and the arrow keys move them all.
+/// every caret in one undoable step, and the arrow keys move them all. With ⇧ the arrow
+/// keys select from each caret instead; typing then replaces each selection, and Copy
+/// and Cut take the text of every one.
 ///
 /// The text view's own selection is the first caret; the others are kept here and
-/// drawn with insertion indicators of their own. Anything else that moves the selection
-/// (a click, Find, Select All) or edits the text goes back to the one caret, as does
-/// Escape.
+/// drawn by this view: an insertion indicator for a caret, a highlight for a selection.
+/// Anything else that moves the selection (a click, Find, Select All) or edits the text
+/// goes back to the one caret, as does Escape.
 extension EditorTextView {
+    /// A caret, or a selection made from it: `anchor` stays put and `head` moves.
+    struct Caret: Equatable {
+        var anchor: Int
+        var head: Int
+
+        init(_ location: Int) {
+            anchor = location
+            head = location
+        }
+
+        init(anchor: Int, head: Int) {
+            self.anchor = anchor
+            self.head = head
+        }
+
+        var range: NSRange { NSRange(location: min(anchor, head), length: abs(head - anchor)) }
+        var isEmpty: Bool { anchor == head }
+    }
+
+    /// The carets in text order, and which of them is the text view's selection.
+    struct Carets {
+        var all: [Caret]
+        var primary: Int
+    }
+
     /// What the carets need between edits; kept on the view (see `caretState`).
     final class CaretState {
-        /// The carets besides the selection, as offsets in the text.
-        var extras: [Int] = []
+        /// The text view's selection, with the direction it was made in, while there are
+        /// other carets. (The text view's own selection doesn't say which end moves.)
+        var primary = Caret(0)
+        /// The carets besides the selection.
+        var extras: [Caret] = []
         /// The column new carets go to: the first caret's, so they line up even past
         /// shorter lines.
         var column = 0
@@ -21,14 +51,17 @@ extension EditorTextView {
         /// otherwise drop them.
         var isUpdating = false
         var indicators: [NSTextInsertionIndicator] = []
+        var focusObservers: [NSObjectProtocol] = []
     }
 
     /// Whether there's more than one caret.
     var hasExtraCarets: Bool { !caretState.extras.isEmpty }
 
-    /// Every caret, the selection's included, in order.
-    var caretLocations: [Int] {
-        Array(Set(caretState.extras + [selectedRange().location])).sorted()
+    /// Every caret, the selection's included, in text order.
+    private var carets: Carets {
+        let primary = caretState.primary
+        let all = ([primary] + caretState.extras).sorted { $0.range.location < $1.range.location }
+        return Carets(all: all, primary: all.firstIndex(of: primary) ?? 0)
     }
 
     // MARK: Adding and removing carets
@@ -46,10 +79,10 @@ extension EditorTextView {
         if !hasExtraCarets {
             let location = selectedRange().location
             caretState.column = visualColumn(at: location)
-            if selectedRange().length > 0 { setCarets(primary: location, extras: []) }
+            caretState.primary = Caret(location)
         }
-        let carets = caretLocations
-        let edge = below ? carets.last! : carets.first!
+        let current = carets
+        let edge = below ? current.all.map { NSMaxRange($0.range) }.max()! : current.all[0].range.location
         var start = 0, end = 0, contentsEnd = 0
         text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: edge, length: 0))
 
@@ -63,7 +96,7 @@ extension EditorTextView {
             lineStart = text.lineRange(for: NSRange(location: start - 1, length: 0)).location
         }
         let caret = location(ofColumn: caretState.column, inLineStartingAt: lineStart)
-        setCarets(primary: selectedRange().location, extras: caretState.extras + [caret])
+        setCarets(Carets(all: current.all + [Caret(caret)], primary: current.primary))
         scrollRangeToVisible(NSRange(location: caret, length: 0))
     }
 
@@ -92,11 +125,11 @@ extension EditorTextView {
             return
         }
         let insertion = (insertString as? NSAttributedString)?.string ?? (insertString as? String) ?? ""
-        editAtCarets(actionName: "Typing") { _, caret in (NSRange(location: caret, length: 0), insertion) }
+        editAtCarets(actionName: "Typing") { _, caret in (caret.range, insertion) }
     }
 
     /// Pastes at every caret. Text with a line for each caret, as copied from as many
-    /// carets in another editor, is shared out a line to each.
+    /// carets, is shared out a line to each.
     override func paste(_ sender: Any?) {
         guard hasExtraCarets, let pasted = NSPasteboard.general.string(forType: .string) else {
             super.paste(sender)
@@ -106,22 +139,41 @@ extension EditorTextView {
         // `components` splits "\r\n" in two.
         if pasted.contains("\r\n") { lines = pasted.components(separatedBy: "\r\n") }
         if lines.count > 1, lines.last == "" { lines.removeLast() }
-        let carets = caretLocations
-        let sharesOut = lines.count == carets.count && carets.count > 1
+        let sharesOut = lines.count == carets.all.count
         editAtCarets(actionName: "Paste") { index, caret in
-            (NSRange(location: caret, length: 0), sharesOut ? lines[index] : pasted)
+            (caret.range, sharesOut ? lines[index] : pasted)
         }
+    }
+
+    /// Copies the text selected at every caret, a line each, so Paste at as many carets
+    /// gives each its own again.
+    override func copy(_ sender: Any?) {
+        guard hasExtraCarets else { return super.copy(sender) }
+        let selections = carets.all.filter { !$0.isEmpty }
+        guard !selections.isEmpty else { return }
+        let text = string as NSString
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(selections.map { text.substring(with: $0.range) }.joined(separator: lineEnding), forType: .string)
+    }
+
+    override func cut(_ sender: Any?) {
+        guard hasExtraCarets else { return super.cut(sender) }
+        guard carets.all.contains(where: { !$0.isEmpty }) else { return }
+        copy(sender)
+        editAtCarets(actionName: "Cut") { _, caret in caret.isEmpty ? nil : (caret.range, "") }
     }
 
     /// Return at every caret, keeping each line's indentation.
     func insertNewlineAtCarets() {
         let text = string as NSString
         editAtCarets(actionName: "Typing") { [lineEnding] _, caret in
-            let lineStart = text.lineRange(for: NSRange(location: caret, length: 0)).location
+            let start = caret.range.location
+            let lineStart = text.lineRange(for: NSRange(location: start, length: 0)).location
             var indentEnd = lineStart
-            while indentEnd < caret, [0x20, 0x09].contains(text.character(at: indentEnd)) { indentEnd += 1 }
+            while indentEnd < start, [0x20, 0x09].contains(text.character(at: indentEnd)) { indentEnd += 1 }
             let indent = text.substring(with: NSRange(location: lineStart, length: indentEnd - lineStart))
-            return (NSRange(location: caret, length: 0), lineEnding + indent)
+            return (caret.range, lineEnding + indent)
         }
     }
 
@@ -131,8 +183,8 @@ extension EditorTextView {
         editAtCarets(actionName: "Typing") { _, caret in
             let insertion = indentation.usesTabs
                 ? "\t"
-                : String(repeating: " ", count: indentation.width - visualColumn(at: caret) % indentation.width)
-            return (NSRange(location: caret, length: 0), insertion)
+                : String(repeating: " ", count: indentation.width - visualColumn(at: caret.range.location) % indentation.width)
+            return (caret.range, insertion)
         }
     }
 
@@ -140,7 +192,8 @@ extension EditorTextView {
         guard hasExtraCarets else { return super.deleteBackward(sender) }
         let text = string as NSString
         editAtCarets(actionName: "Delete") { _, caret in
-            caret > 0 ? (text.rangeOfComposedCharacterSequence(at: caret - 1), "") : nil
+            if !caret.isEmpty { return (caret.range, "") }
+            return caret.head > 0 ? (text.rangeOfComposedCharacterSequence(at: caret.head - 1), "") : nil
         }
     }
 
@@ -148,28 +201,27 @@ extension EditorTextView {
         guard hasExtraCarets else { return super.deleteForward(sender) }
         let text = string as NSString
         editAtCarets(actionName: "Delete") { _, caret in
-            caret < text.length ? (text.rangeOfComposedCharacterSequence(at: caret), "") : nil
+            if !caret.isEmpty { return (caret.range, "") }
+            return caret.head < text.length ? (text.rangeOfComposedCharacterSequence(at: caret.head), "") : nil
         }
     }
 
-    /// Makes one change at each caret (`edit` gets the caret's index and offset, and
+    /// Makes one change at each caret (`edit` gets the caret's index and the caret, and
     /// returns what to replace, or `nil` to leave it) in one undoable step. Each caret
     /// ends up after what was put in at it.
-    private func editAtCarets(actionName: String, _ edit: (Int, Int) -> (range: NSRange, insert: String)?) {
-        let carets = caretLocations
-        let primary = selectedRange().location
+    private func editAtCarets(actionName: String, _ edit: (Int, Caret) -> (range: NSRange, insert: String)?) {
+        let before = carets
         var edits: [(range: NSRange, insert: String, caret: Int)] = []
-        for (index, caret) in carets.enumerated() {
+        for (index, caret) in before.all.enumerated() {
             guard let change = edit(index, caret) else { continue }
             // Carets next to each other can reach for the same text: it changes once.
             if let last = edits.last, change.range.location < NSMaxRange(last.range) { continue }
-            edits.append((change.range, change.insert, caret))
+            edits.append((change.range, change.insert, index))
         }
         guard !edits.isEmpty,
               shouldChangeText(inRanges: edits.map { NSValue(range: $0.range) }, replacementStrings: edits.map(\.insert))
         else { return }
 
-        let before = (primary: primary, extras: caretState.extras)
         // Run last when undoing, so the carets come back after the text does.
         registerCaretUndo(setting: before, thenRegistering: nil)
         breakUndoCoalescing()
@@ -183,32 +235,44 @@ extension EditorTextView {
         didChangeText()
         caretState.isUpdating = false
 
-        // Where each caret went: after its own insertion, moved by the changes before it.
-        func moved(_ caret: Int) -> Int {
-            var shift = 0
-            for change in edits {
-                let length = (change.insert as NSString).length
-                if change.caret == caret || NSLocationInRange(caret, change.range) {
-                    return change.range.location + shift + length
-                }
-                guard NSMaxRange(change.range) <= caret else { break }
-                shift += length - change.range.length
-            }
-            return caret + shift
+        // Where each caret went: after its own change, moved by the changes before it.
+        var shiftBefore: [Int] = []
+        var shift = 0
+        for change in edits {
+            shiftBefore.append(shift)
+            shift += (change.insert as NSString).length - change.range.length
         }
-        let after = (primary: moved(primary), extras: caretState.extras.map(moved))
-        setCarets(primary: after.primary, extras: after.extras)
+        func end(ofEdit index: Int) -> Int {
+            edits[index].range.location + shiftBefore[index] + (edits[index].insert as NSString).length
+        }
+        let moved = before.all.enumerated().map { index, caret in
+            if let own = edits.firstIndex(where: { $0.caret == index }) { return Caret(end(ofEdit: own)) }
+            // No change of its own: it moves with the changes before it, or to the end
+            // of one it was inside.
+            var shift = 0
+            for (editIndex, change) in edits.enumerated() {
+                if NSMaxRange(change.range) <= caret.head {
+                    shift += (change.insert as NSString).length - change.range.length
+                } else {
+                    if change.range.location < caret.head { return Caret(end(ofEdit: editIndex)) }
+                    break
+                }
+            }
+            return Caret(caret.head + shift)
+        }
+        let after = Carets(all: moved, primary: before.primary)
+        setCarets(after)
         // Run last when redoing.
         registerCaretUndo(setting: nil, thenRegistering: after)
         undoManager?.setActionName(actionName)
-        scrollRangeToVisible(NSRange(location: after.primary, length: 0))
+        scrollRangeToVisible(NSRange(location: after.all[after.primary].head, length: 0))
     }
 
     /// Registers an undo step that puts the carets at `setting`, if given, and registers
     /// the opposite step: one that puts them at `thenRegistering`. A step on each side of
     /// the text change, each setting the carets on its own way through, puts them where
     /// they were both when undoing and when redoing.
-    private func registerCaretUndo(setting: (primary: Int, extras: [Int])?, thenRegistering next: (primary: Int, extras: [Int])?) {
+    private func registerCaretUndo(setting: Carets?, thenRegistering next: Carets?) {
         undoManager?.registerUndo(withTarget: self) { view in
             view.registerCaretUndo(setting: next, thenRegistering: setting)
             guard let setting else { return }
@@ -216,7 +280,8 @@ extension EditorTextView {
             // step's other actions have run.
             DispatchQueue.main.async {
                 let length = (view.string as NSString).length
-                view.setCarets(primary: min(setting.primary, length), extras: setting.extras.filter { $0 <= length })
+                let clamped = setting.all.map { Caret(anchor: min($0.anchor, length), head: min($0.head, length)) }
+                view.setCarets(Carets(all: clamped, primary: setting.primary))
             }
         }
     }
@@ -224,53 +289,156 @@ extension EditorTextView {
     // MARK: Moving every caret
 
     override func moveLeft(_ sender: Any?) {
-        moveCarets(sender, super.moveLeft) { text, caret in
-            caret > 0 ? text.rangeOfComposedCharacterSequence(at: caret - 1).location : 0
-        }
+        guard hasExtraCarets else { return super.moveLeft(sender) }
+        moveCarets(collapsingTo: { $0.location }, to: { Self.previousCharacter($0, $1) })
     }
 
     override func moveRight(_ sender: Any?) {
-        moveCarets(sender, super.moveRight) { text, caret in
-            caret < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: caret)) : caret
-        }
+        guard hasExtraCarets else { return super.moveRight(sender) }
+        moveCarets(collapsingTo: { NSMaxRange($0) }, to: { Self.nextCharacter($0, $1) })
+    }
+
+    override func moveLeftAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveLeftAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.previousCharacter($0, $1) })
+    }
+
+    override func moveRightAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveRightAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.nextCharacter($0, $1) })
+    }
+
+    override func moveWordLeft(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveWordLeft(sender) }
+        moveCarets(to: previousWord)
+    }
+
+    override func moveWordRight(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveWordRight(sender) }
+        moveCarets(to: nextWord)
+    }
+
+    override func moveWordLeftAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveWordLeftAndModifySelection(sender) }
+        moveCarets(extending: true, to: previousWord)
+    }
+
+    override func moveWordRightAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveWordRightAndModifySelection(sender) }
+        moveCarets(extending: true, to: nextWord)
     }
 
     override func moveUp(_ sender: Any?) {
-        moveCarets(sender, super.moveUp) { [unowned self] text, caret in
-            let line = text.lineRange(for: NSRange(location: caret, length: 0))
-            guard line.location > 0 else { return 0 }
-            let above = text.lineRange(for: NSRange(location: line.location - 1, length: 0)).location
-            return location(ofColumn: visualColumn(at: caret), inLineStartingAt: above)
-        }
+        guard hasExtraCarets else { return super.moveUp(sender) }
+        moveCarets(to: lineAbove)
     }
 
     override func moveDown(_ sender: Any?) {
-        moveCarets(sender, super.moveDown) { [unowned self] text, caret in
-            var start = 0, end = 0, contentsEnd = 0
-            text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: caret, length: 0))
-            guard end > contentsEnd else { return text.length }
-            return location(ofColumn: visualColumn(at: caret), inLineStartingAt: end)
-        }
+        guard hasExtraCarets else { return super.moveDown(sender) }
+        moveCarets(to: lineBelow)
+    }
+
+    override func moveUpAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveUpAndModifySelection(sender) }
+        moveCarets(extending: true, to: lineAbove)
+    }
+
+    override func moveDownAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveDownAndModifySelection(sender) }
+        moveCarets(extending: true, to: lineBelow)
     }
 
     override func moveToBeginningOfLine(_ sender: Any?) {
-        moveCarets(sender, super.moveToBeginningOfLine) { text, caret in
-            text.lineRange(for: NSRange(location: caret, length: 0)).location
-        }
+        guard hasExtraCarets else { return super.moveToBeginningOfLine(sender) }
+        moveCarets(to: { Self.lineStart($0, $1) })
     }
 
     override func moveToLeftEndOfLine(_ sender: Any?) {
-        moveCarets(sender, super.moveToLeftEndOfLine) { text, caret in
-            text.lineRange(for: NSRange(location: caret, length: 0)).location
-        }
+        guard hasExtraCarets else { return super.moveToLeftEndOfLine(sender) }
+        moveCarets(to: { Self.lineStart($0, $1) })
     }
 
     override func moveToEndOfLine(_ sender: Any?) {
-        moveCarets(sender, super.moveToEndOfLine, to: Self.lineContentsEnd)
+        guard hasExtraCarets else { return super.moveToEndOfLine(sender) }
+        moveCarets(to: { Self.lineContentsEnd($0, $1) })
     }
 
     override func moveToRightEndOfLine(_ sender: Any?) {
-        moveCarets(sender, super.moveToRightEndOfLine, to: Self.lineContentsEnd)
+        guard hasExtraCarets else { return super.moveToRightEndOfLine(sender) }
+        moveCarets(to: { Self.lineContentsEnd($0, $1) })
+    }
+
+    override func moveToBeginningOfLineAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveToBeginningOfLineAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.lineStart($0, $1) })
+    }
+
+    override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveToLeftEndOfLineAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.lineStart($0, $1) })
+    }
+
+    override func moveToEndOfLineAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveToEndOfLineAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.lineContentsEnd($0, $1) })
+    }
+
+    override func moveToRightEndOfLineAndModifySelection(_ sender: Any?) {
+        guard hasExtraCarets else { return super.moveToRightEndOfLineAndModifySelection(sender) }
+        moveCarets(extending: true, to: { Self.lineContentsEnd($0, $1) })
+    }
+
+    /// Moves every caret's head with `destination`. Extending keeps each caret's anchor, so it selects;
+    /// otherwise a selection first collapses to the end `collapsingTo` picks, if given
+    /// (← to its start, → to its end), and the head moves from there.
+    private func moveCarets(
+        extending: Bool = false,
+        collapsingTo collapse: (@MainActor (NSRange) -> Int)? = nil,
+        to destination: @MainActor (NSString, Int) -> Int
+    ) {
+        let text = string as NSString
+        var current = carets
+        current.all = current.all.map { caret in
+            if extending { return Caret(anchor: caret.anchor, head: destination(text, caret.head)) }
+            if let collapse, !caret.isEmpty { return Caret(collapse(caret.range)) }
+            return Caret(destination(text, caret.head))
+        }
+        setCarets(current)
+        scrollRangeToVisible(NSRange(location: current.all[current.primary].head, length: 0))
+    }
+
+    private static func previousCharacter(_ text: NSString, _ caret: Int) -> Int {
+        caret > 0 ? text.rangeOfComposedCharacterSequence(at: caret - 1).location : 0
+    }
+
+    private static func nextCharacter(_ text: NSString, _ caret: Int) -> Int {
+        caret < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: caret)) : caret
+    }
+
+    private func previousWord(_ text: NSString, _ caret: Int) -> Int {
+        caret > 0 ? textStorage?.nextWord(from: caret, forward: false) ?? caret : 0
+    }
+
+    private func nextWord(_ text: NSString, _ caret: Int) -> Int {
+        caret < text.length ? textStorage?.nextWord(from: caret, forward: true) ?? caret : caret
+    }
+
+    private func lineAbove(_ text: NSString, _ caret: Int) -> Int {
+        let line = text.lineRange(for: NSRange(location: caret, length: 0))
+        guard line.location > 0 else { return 0 }
+        let above = text.lineRange(for: NSRange(location: line.location - 1, length: 0)).location
+        return location(ofColumn: visualColumn(at: caret), inLineStartingAt: above)
+    }
+
+    private func lineBelow(_ text: NSString, _ caret: Int) -> Int {
+        var start = 0, end = 0, contentsEnd = 0
+        text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: caret, length: 0))
+        guard end > contentsEnd else { return text.length }
+        return location(ofColumn: visualColumn(at: caret), inLineStartingAt: end)
+    }
+
+    private static func lineStart(_ text: NSString, _ caret: Int) -> Int {
+        text.lineRange(for: NSRange(location: caret, length: 0)).location
     }
 
     private static func lineContentsEnd(_ text: NSString, _ caret: Int) -> Int {
@@ -279,25 +447,36 @@ extension EditorTextView {
         return contentsEnd
     }
 
-    /// Moves every caret with `destination`, or with the text view's own move when
-    /// there's only the one. (With extra carets the selection is always a caret: any
-    /// other selection drops them.)
-    private func moveCarets(_ sender: Any?, _ single: (Any?) -> Void, to destination: (NSString, Int) -> Int) {
-        guard hasExtraCarets else { return single(sender) }
-        let text = string as NSString
-        let primary = destination(text, selectedRange().location)
-        setCarets(primary: primary, extras: caretState.extras.map { destination(text, $0) })
-        scrollRangeToVisible(NSRange(location: primary, length: 0))
-    }
-
     // MARK: Selection
 
-    /// Puts the selection at `primary` and the other carets at `extras`.
-    private func setCarets(primary: Int, extras: [Int]) {
+    /// Makes `new` the carets: the primary one becomes the text view's selection. Carets
+    /// that meet or overlap become one, as selections that grow into each other do.
+    private func setCarets(_ new: Carets) {
+        let order = new.all.indices.sorted {
+            (new.all[$0].range.location, NSMaxRange(new.all[$0].range)) < (new.all[$1].range.location, NSMaxRange(new.all[$1].range))
+        }
+        var merged: [Caret] = []
+        var primary = 0
+        for index in order {
+            let caret = new.all[index]
+            if let last = merged.last, caret.range.location < NSMaxRange(last.range) || caret.range == last.range {
+                let union = NSUnionRange(last.range, caret.range)
+                let forward = last.head >= last.anchor
+                merged[merged.count - 1] = forward
+                    ? Caret(anchor: union.location, head: NSMaxRange(union))
+                    : Caret(anchor: NSMaxRange(union), head: union.location)
+            } else {
+                merged.append(caret)
+            }
+            if index == new.primary { primary = merged.count - 1 }
+        }
+
+        let selection = merged[primary]
+        caretState.primary = selection
+        caretState.extras = merged.enumerated().filter { $0.offset != primary }.map(\.element)
         caretState.isUpdating = true
-        setSelectedRange(NSRange(location: primary, length: 0))
+        setSelectedRange(selection.range, affinity: selection.head < selection.anchor ? .upstream : .downstream, stillSelecting: false)
         caretState.isUpdating = false
-        caretState.extras = Array(Set(extras).subtracting([primary])).sorted()
         updateCaretIndicators()
     }
 
@@ -313,10 +492,38 @@ extension EditorTextView {
 
     // MARK: Drawing
 
-    /// Puts an insertion indicator at each extra caret, blinking with the selection's.
+    /// Whether the carets show as active: blinking, with the accent-colored highlight.
+    private var caretsAreActive: Bool {
+        NSApp.isActive && window?.isKeyWindow == true && window?.firstResponder === self
+    }
+
+    /// Redraws the extra carets when the window or the app gains or loses focus, as the
+    /// text view does its own selection.
+    func observeFocusForCarets() {
+        let center = NotificationCenter.default
+        for observer in caretState.focusObservers { center.removeObserver(observer) }
+        caretState.focusObservers = []
+        guard let window else { return }
+        let names: [(Notification.Name, AnyObject?)] = [
+            (NSWindow.didBecomeKeyNotification, window),
+            (NSWindow.didResignKeyNotification, window),
+            (NSApplication.didBecomeActiveNotification, nil),
+            (NSApplication.didResignActiveNotification, nil),
+        ]
+        caretState.focusObservers = names.map { name, object in
+            center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if self?.hasExtraCarets == true { self?.updateCaretIndicators() }
+                }
+            }
+        }
+    }
+
+    /// Puts an insertion indicator at each extra caret without a selection, blinking with
+    /// the text view's own, and redraws the extra selections.
     func updateCaretIndicators() {
         let state = caretState
-        let rects = state.extras.compactMap(caretRect(at:))
+        let rects = state.extras.filter(\.isEmpty).compactMap { caretRect(at: $0.head) }
         while state.indicators.count > rects.count {
             state.indicators.removeLast().removeFromSuperview()
         }
@@ -325,12 +532,40 @@ extension EditorTextView {
             addSubview(indicator)
             state.indicators.append(indicator)
         }
-        let isActive = window?.firstResponder === self && window?.isKeyWindow == true
+        let isActive = caretsAreActive
         for (indicator, rect) in zip(state.indicators, rects) {
             indicator.frame = rect
             indicator.color = insertionPointColor
             indicator.displayMode = isActive ? .automatic : .hidden
         }
+        // Selections come and go with the carets.
+        setNeedsDisplay(visibleRect)
+    }
+
+    /// Highlights the extra carets' selections. Drawn by the view, so behind the text,
+    /// as the text view's own selection is.
+    func drawExtraSelections(in dirtyRect: NSRect) {
+        let selections = caretState.extras.filter { !$0.isEmpty }
+        guard !selections.isEmpty,
+              let layoutManager = textLayoutManager,
+              let contentManager = layoutManager.textContentManager else { return }
+        let documentStart = layoutManager.documentRange.location
+        let origin = textContainerOrigin
+        var rects: [NSRect] = []
+        for selection in selections {
+            guard let start = contentManager.location(documentStart, offsetBy: selection.range.location),
+                  let end = contentManager.location(start, offsetBy: selection.range.length),
+                  let range = NSTextRange(location: start, end: end) else { continue }
+            layoutManager.enumerateTextSegments(in: range, type: .selection, options: [.rangeNotRequired]) { _, segment, _, _ in
+                let rect = segment.offsetBy(dx: origin.x, dy: origin.y)
+                if rect.intersects(dirtyRect) { rects.append(rect) }
+                return true
+            }
+        }
+        // Set after finding the rects: laying the text out to find them can change the
+        // fill color.
+        (caretsAreActive ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
+        rects.forEach { $0.fill() }
     }
 
     /// Where the caret at `offset` is drawn, in this view's coordinates.
