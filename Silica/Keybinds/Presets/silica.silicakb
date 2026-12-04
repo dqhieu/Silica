@@ -222,6 +222,12 @@
             "mods": ["shift", "opt"]
         },
         {
+            "id": "toggle_invisibles",
+            "title": "Show Invisible Characters",
+            "key": "i",
+            "mods": ["opt", "cmd"]
+        },
+        {
             "id": "toggle_word_wrap",
             "title": "Toggle Word Wrap",
             "key": "z",

@@ -288,6 +288,7 @@ private struct EditorSettingsPane: View {
                 Toggle("Show line numbers", isOn: $settings.showsLineNumbers)
                 Toggle("Show indent guides", isOn: $settings.showsIndentGuides)
                 Toggle("Show minimap", isOn: $settings.showsMinimap)
+                Toggle("Show invisible characters", isOn: $settings.showsInvisibles)
                 Toggle("Wrap long lines", isOn: $settings.wrapsLines)
             }
 
