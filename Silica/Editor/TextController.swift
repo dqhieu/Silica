@@ -453,6 +453,7 @@ final class TextController: NSObject, NSTextViewDelegate {
         let settings = EditorSettings.shared
         fontSizeDidChange()
         textView.showsIndentGuides = settings.showsIndentGuides
+        textView.showsInvisibles = settings.showsInvisibles
         // A new tab width changes the width of tab indentation.
         textView.redetectIndentation()
         if scrollView.rulersVisible != settings.showsLineNumbers {

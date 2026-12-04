@@ -4,7 +4,7 @@ import Observation
 extension Notification.Name {
     static let editorFontSizeDidChange = Notification.Name("EditorFontSizeDidChange")
     static let editorWrapDidChange = Notification.Name("EditorWrapDidChange")
-    /// Font, tab width, line numbers, indent guides or the minimap changed.
+    /// Font, tab width, line numbers, indent guides, invisibles or the minimap changed.
     static let editorSettingsDidChange = Notification.Name("EditorSettingsDidChange")
     static let syntaxThemeDidChange = Notification.Name("SyntaxThemeDidChange")
     static let changesLayoutDidChange = Notification.Name("ChangesLayoutDidChange")
@@ -33,6 +33,7 @@ final class EditorSettings {
         static let showsLineNumbers = "editorShowsLineNumbers"
         static let showsIndentGuides = "editorShowsIndentGuides"
         static let showsMinimap = "editorShowsMinimap"
+        static let showsInvisibles = "editorShowsInvisibles"
         static let showsChangesSideBySide = "changesSideBySide"
         static let fetchesAutomatically = "gitFetchesAutomatically"
         static let showsLineBlame = "gitShowsLineBlame"
@@ -118,6 +119,15 @@ final class EditorSettings {
         didSet {
             guard showsMinimap != oldValue else { return }
             store(showsMinimap, Key.showsMinimap, isDefault: !showsMinimap)
+            NotificationCenter.default.post(name: .editorSettingsDidChange, object: self)
+        }
+    }
+
+    /// Spaces, tabs and line ends drawn as faint marks (·, →, ¬).
+    var showsInvisibles: Bool {
+        didSet {
+            guard showsInvisibles != oldValue else { return }
+            store(showsInvisibles, Key.showsInvisibles, isDefault: !showsInvisibles)
             NotificationCenter.default.post(name: .editorSettingsDidChange, object: self)
         }
     }
@@ -242,6 +252,7 @@ final class EditorSettings {
         showsLineNumbers = defaults.object(forKey: Key.showsLineNumbers) as? Bool ?? true
         showsIndentGuides = defaults.object(forKey: Key.showsIndentGuides) as? Bool ?? true
         showsMinimap = defaults.bool(forKey: Key.showsMinimap)
+        showsInvisibles = defaults.bool(forKey: Key.showsInvisibles)
         showsChangesSideBySide = defaults.bool(forKey: Key.showsChangesSideBySide)
         fetchesAutomatically = defaults.bool(forKey: Key.fetchesAutomatically)
         showsLineBlame = defaults.bool(forKey: Key.showsLineBlame)

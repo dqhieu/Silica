@@ -1,6 +1,7 @@
 import AppKit
 
-/// The editor's text view: an NSTextView that also draws indent guides.
+/// The editor's text view: an NSTextView that also draws indent guides and,
+/// when turned on, marks for invisible characters.
 ///
 /// Guides are thin vertical lines at each indentation level, drawn behind the text
 /// (TextKit 2 renders text in layers above the view's own drawing). A line indented
@@ -15,6 +16,10 @@ final class EditorTextView: NSTextView {
 
     var showsIndentGuides = EditorSettings.shared.showsIndentGuides {
         didSet { needsDisplay = true }
+    }
+
+    var showsInvisibles = EditorSettings.shared.showsInvisibles {
+        didSet { if showsInvisibles != oldValue { needsDisplay = true } }
     }
 
     /// How the file indents, detected from the text when it opens or reloads.
@@ -88,6 +93,9 @@ final class EditorTextView: NSTextView {
         if showsIndentGuides {
             drawIndentGuides(in: dirtyRect)
         }
+        if showsInvisibles {
+            drawInvisibles(in: dirtyRect)
+        }
     }
 
     // MARK: Gutter mask
@@ -157,6 +165,55 @@ final class EditorTextView: NSTextView {
             for level in 0..<guides {
                 let x = (baseX + CGFloat(level * unit) * charWidth) * scale
                 NSRect(x: x.rounded() / scale, y: origin.y + frame.minY, width: 1, height: frame.height).fill()
+            }
+            return true
+        }
+    }
+
+    /// Draws a faint mark where each space (·), tab (→) and line end (¬) is.
+    /// Like the guides, the marks are drawn behind the text: whitespace has no
+    /// glyph of its own, so nothing covers them.
+    private func drawInvisibles(in dirtyRect: NSRect) {
+        guard let layoutManager = textLayoutManager,
+              let storage = textStorage, storage.length > 0,
+              let font else { return }
+
+        let origin = textContainerOrigin
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: SyntaxTheme.invisible]
+        let space = NSAttributedString(string: "\u{00B7}", attributes: attributes)
+        let tab = NSAttributedString(string: "\u{2192}", attributes: attributes)
+        let lineEnd = NSAttributedString(string: "\u{00AC}", attributes: attributes)
+        let top = CGPoint(x: 0, y: max(0, dirtyRect.minY - origin.y))
+        let start = layoutManager.textLayoutFragment(for: top)?.rangeInElement.location
+            ?? layoutManager.documentRange.location
+
+        layoutManager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            guard frame.minY + origin.y <= dirtyRect.maxY else { return false }
+
+            for line in fragment.textLineFragments {
+                let text = line.attributedString.string as NSString
+                let range = line.characterRange
+                let bounds = line.typographicBounds
+                let lineOrigin = CGPoint(x: origin.x + frame.minX + bounds.minX, y: origin.y + frame.minY + bounds.minY)
+                // `draw(at:)` takes the top of the line in a flipped view, the
+                // baseline sitting the font's ascent below it.
+                let y = lineOrigin.y + line.glyphOrigin.y - font.ascender
+                guard y <= dirtyRect.maxY, y + bounds.height >= dirtyRect.minY else { continue }
+
+                for index in range.location..<NSMaxRange(range) {
+                    let mark: NSAttributedString
+                    switch text.character(at: index) {
+                    case 0x20: mark = space
+                    case 0x09: mark = tab
+                    case 0x0D, 0x2028, 0x2029: mark = lineEnd
+                    // `\r\n` is one line end, marked at its `\r`.
+                    case 0x0A where index == 0 || text.character(at: index - 1) != 0x0D: mark = lineEnd
+                    default: continue
+                    }
+                    let x = lineOrigin.x + line.locationForCharacter(at: index).x
+                    mark.draw(at: CGPoint(x: x, y: y))
+                }
             }
             return true
         }
