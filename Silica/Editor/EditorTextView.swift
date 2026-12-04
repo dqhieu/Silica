@@ -34,6 +34,9 @@ final class EditorTextView: NSTextView {
 
     private var cachedIndentation: Indentation?
 
+    /// The extra carets (see EditorTextView+Carets.swift).
+    let caretState = CaretState()
+
     var indentation: Indentation {
         if let cachedIndentation { return cachedIndentation }
         let detected = Self.detectIndentation(in: (textStorage?.string ?? "") as NSString)
@@ -70,8 +73,26 @@ final class EditorTextView: NSTextView {
 
     override func didChangeText() {
         super.didChangeText()
+        caretsDidSeeTextChange()
         // Guides follow the text, so any edit can move them.
         setNeedsDisplay(visibleRect)
+    }
+
+    // Extra carets move with the text's layout, and show only while the editor has focus.
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if hasExtraCarets { updateCaretIndicators() }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        defer { if hasExtraCarets { updateCaretIndicators() } }
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        defer { if hasExtraCarets { updateCaretIndicators() } }
+        return super.resignFirstResponder()
     }
 
     /// TextKit 2 can move its viewport toward `range` without scrolling the view when
