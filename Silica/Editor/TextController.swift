@@ -32,6 +32,7 @@ final class TextController: NSObject, NSTextViewDelegate {
         // and the gutter and indent guides draw through TextKit 2.
         scrollView = EditorScrollView()
         textView = EditorTextView(usingTextLayoutManager: true)
+        textView.textLayoutManager?.delegate = LongLineLayout.shared
         view = EditorContainerView(scrollView: scrollView)
         shared = SharedText()
         isFirst = true
@@ -58,6 +59,7 @@ final class TextController: NSObject, NSTextViewDelegate {
         // A second layout of the same content, which is how TextKit 2 shows one
         // text in two views.
         let layoutManager = NSTextLayoutManager()
+        layoutManager.delegate = LongLineLayout.shared
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         layoutManager.textContainer = container
         source.textView.textContentStorage?.addTextLayoutManager(layoutManager)
@@ -229,7 +231,7 @@ final class TextController: NSObject, NSTextViewDelegate {
             textView.scroll(NSPoint(x: 0, y: textView.visibleRect.minY))
         } else {
             textView.textContainer?.widthTracksTextView = false
-            textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            textView.textContainer?.containerSize = NSSize(width: unwrappedWidth, height: .greatestFiniteMagnitude)
             textView.isHorizontallyResizable = true
             textView.autoresizingMask = []
         }
@@ -242,6 +244,21 @@ final class TextController: NSObject, NSTextViewDelegate {
                 textView.scrollRangeToVisible(textView.selectedRange())
             }
         }
+    }
+
+    /// Lines longer than this many columns wrap even with wrapping off. TextKit 2
+    /// works out a row's caret positions across the whole row on each keystroke,
+    /// so a minified file's one-row megabyte took seconds a key; VS Code stops
+    /// rendering lines at the same length.
+    static let maxUnwrappedColumns = 10_000
+
+    /// The text container's width with wrapping off: wide enough for
+    /// `maxUnwrappedColumns` columns of the editor font.
+    private var unwrappedWidth: CGFloat {
+        let font = textView.font ?? Self.font(ofSize: EditorSettings.shared.fontSize)
+        let column = (" " as NSString).size(withAttributes: [.font: font]).width
+        let padding = 2 * (textView.textContainer?.lineFragmentPadding ?? 0)
+        return (CGFloat(Self.maxUnwrappedColumns) * column + padding).rounded(.up)
     }
 
     /// The line-number gutter floats over the left edge of the scrolling area, so text
@@ -440,6 +457,10 @@ final class TextController: NSObject, NSTextViewDelegate {
         textView.typingAttributes[.font] = font
         applyParagraphStyle(for: font)
         lineNumbers?.setEditorFontSize(size)
+        // The column limit with wrapping off is in the font's widths.
+        if !EditorSettings.shared.wrapsLines {
+            textView.textContainer?.containerSize.width = unwrappedWidth
+        }
         textView.needsDisplay = true
     }
 

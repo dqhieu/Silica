@@ -201,7 +201,15 @@ final class EditorTextView: NSTextView {
                 let y = lineOrigin.y + line.glyphOrigin.y - font.ascender
                 guard y <= dirtyRect.maxY, y + bounds.height >= dirtyRect.minY else { continue }
 
-                for index in range.location..<NSMaxRange(range) {
+                // Only the stretch of a long row that's being drawn: start at the
+                // character at the left edge and stop past the right one.
+                var first = range.location
+                let left = dirtyRect.minX - lineOrigin.x
+                if left > 0 {
+                    let probe = CGPoint(x: left, y: bounds.height / 2)
+                    first = max(range.location, line.characterIndex(for: probe) - 1)
+                }
+                for index in first..<NSMaxRange(range) {
                     let mark: NSAttributedString
                     switch text.character(at: index) {
                     case 0x20: mark = space
@@ -212,6 +220,7 @@ final class EditorTextView: NSTextView {
                     default: continue
                     }
                     let x = lineOrigin.x + line.locationForCharacter(at: index).x
+                    if x > dirtyRect.maxX { break }
                     mark.draw(at: CGPoint(x: x, y: y))
                 }
             }
