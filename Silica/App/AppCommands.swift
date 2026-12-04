@@ -287,6 +287,11 @@ struct AppCommands: Commands {
             configurableEditorAction("Move Line Down", .moveLineDown, #selector(EditorTextView.moveLinesDown(_:)))
             configurableEditorAction("Duplicate Line Up", .duplicateLineUp, #selector(EditorTextView.duplicateLinesUp(_:)))
             configurableEditorAction("Duplicate Line Down", .duplicateLineDown, #selector(EditorTextView.duplicateLinesDown(_:)))
+
+            Divider()
+
+            configurableEditorAction("Add Caret Above", .addCaretAbove, #selector(EditorTextView.addCaretAbove(_:)))
+            configurableEditorAction("Add Caret Below", .addCaretBelow, #selector(EditorTextView.addCaretBelow(_:)))
         }
     }
     

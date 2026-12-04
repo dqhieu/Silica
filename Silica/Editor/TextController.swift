@@ -507,6 +507,8 @@ final class TextController: NSObject, NSTextViewDelegate {
     @objc private func storageWillProcessEditing(_ notification: Notification) {
         guard !isMakingEdit, let storage = notification.object as? NSTextStorage,
               storage.editedMask.contains(.editedCharacters) else { return }
+        // Its carets would be on the wrong text.
+        textView.removeExtraCarets()
         let edited = storage.editedRange
         let before = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
         func moved(_ position: Int) -> Int {
