@@ -15,7 +15,9 @@ name: Claude Review
 # workspace root, the pull request's files are only read, from `pr-head/`, and
 # Claude gets no tools beyond reading files and commenting on the PR.
 #
-# Needs the ANTHROPIC_API_KEY repository secret.
+# Needs the ANTHROPIC_API_KEY repository secret, and a repository Actions
+# policy that allows the `pull_request_target` event for this workflow: GitHub
+# blocks that event on public repositories by default.
 
 on:
   pull_request_target:
@@ -61,6 +63,10 @@ jobs:
           # Comment as github-actions[bot] with the job's own token, which is
           # limited to the permissions above and expires when the job ends.
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # The action skips pull requests from forks unless told otherwise.
+          # It's safe here for the same reason as allow-unsafe-pr-checkout
+          # above: Claude only reads pr-head/ and comments, and runs nothing.
+          allow_fork_prs: "true"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
