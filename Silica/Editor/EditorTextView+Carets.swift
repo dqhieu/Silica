@@ -694,7 +694,9 @@ extension EditorTextView {
     // MARK: Helpers
 
     /// The offset `column` columns (tabs expanded) into the line starting at
-    /// `lineStart`, or the line's end if it's shorter.
+    /// `lineStart`, or the line's end if it's shorter. Columns are counted as
+    /// `visualColumn(at:)` counts them, one for each UTF-16 unit, so a caret lands at the
+    /// column the carets aim for; it never lands inside a composed character.
     func location(ofColumn column: Int, inLineStartingAt lineStart: Int) -> Int {
         let text = string as NSString
         var start = 0, end = 0, contentsEnd = 0
@@ -702,8 +704,9 @@ extension EditorTextView {
         var current = 0
         var index = start
         while index < contentsEnd, current < column {
-            current += text.character(at: index) == 0x09 ? Self.tabWidth - current % Self.tabWidth : 1
-            index = NSMaxRange(text.rangeOfComposedCharacterSequence(at: index))
+            let sequence = text.rangeOfComposedCharacterSequence(at: index)
+            current += text.character(at: index) == 0x09 ? Self.tabWidth - current % Self.tabWidth : sequence.length
+            index = NSMaxRange(sequence)
         }
         return index
     }
