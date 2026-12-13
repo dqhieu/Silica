@@ -287,6 +287,14 @@ struct AppCommands: Commands {
             configurableEditorAction("Move Line Down", .moveLineDown, #selector(EditorTextView.moveLinesDown(_:)))
             configurableEditorAction("Duplicate Line Up", .duplicateLineUp, #selector(EditorTextView.duplicateLinesUp(_:)))
             configurableEditorAction("Duplicate Line Down", .duplicateLineDown, #selector(EditorTextView.duplicateLinesDown(_:)))
+
+            Divider()
+
+            Toggle("Show Invisible Characters", isOn: Binding(
+                get: { settings.showsInvisibles },
+                set: { settings.showsInvisibles = $0 }
+            ))
+            .keybindShortcut(for: .toggleInvisibles, keybinds)
         }
     }
     

@@ -60,6 +60,7 @@ enum ConfigKeyCommand: String, KeyCommand {
     case moveLineDown = "move_line_down"
     case duplicateLineUp = "duplicate_line_up"
     case duplicateLineDown = "duplicate_line_down"
+    case toggleInvisibles = "toggle_invisibles"
     case toggleWordWrap = "toggle_word_wrap"
     case increaseFontSize = "increase_font_size"
     case decreaseFontSize = "decrease_font_size"
