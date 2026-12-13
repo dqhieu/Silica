@@ -178,11 +178,26 @@ final class EditorTextView: NSTextView {
               let storage = textStorage, storage.length > 0,
               let font else { return }
 
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+
         let origin = textContainerOrigin
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: SyntaxTheme.invisible]
-        let space = NSAttributedString(string: "\u{00B7}", attributes: attributes)
-        let tab = NSAttributedString(string: "\u{2192}", attributes: attributes)
-        let lineEnd = NSAttributedString(string: "\u{00AC}", attributes: attributes)
+        // Each mark is laid out once here and only drawn in the loop below: laying
+        // one out per whitespace character made every keystroke's redraw slow.
+        // `cgColor` picks the variant for the appearance being drawn in.
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): SyntaxTheme.invisible.cgColor,
+        ]
+        func mark(_ string: String) -> CTLine {
+            CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
+        }
+        let space = mark("\u{00B7}")
+        let tab = mark("\u{2192}")
+        let lineEnd = mark("\u{00AC}")
+        // Core Text draws upward from the baseline; the view is flipped.
+        let textMatrix = context.textMatrix
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        defer { context.textMatrix = textMatrix }
         let top = CGPoint(x: 0, y: max(0, dirtyRect.minY - origin.y))
         let start = layoutManager.textLayoutFragment(for: top)?.rangeInElement.location
             ?? layoutManager.documentRange.location
@@ -196,10 +211,8 @@ final class EditorTextView: NSTextView {
                 let range = line.characterRange
                 let bounds = line.typographicBounds
                 let lineOrigin = CGPoint(x: origin.x + frame.minX + bounds.minX, y: origin.y + frame.minY + bounds.minY)
-                // `draw(at:)` takes the top of the line in a flipped view, the
-                // baseline sitting the font's ascent below it.
-                let y = lineOrigin.y + line.glyphOrigin.y - font.ascender
-                guard y <= dirtyRect.maxY, y + bounds.height >= dirtyRect.minY else { continue }
+                guard lineOrigin.y <= dirtyRect.maxY, lineOrigin.y + bounds.height >= dirtyRect.minY else { continue }
+                let baseline = lineOrigin.y + line.glyphOrigin.y
 
                 // Only the stretch of a long row that's being drawn: start at the
                 // character at the left edge and stop past the right one.
@@ -210,7 +223,7 @@ final class EditorTextView: NSTextView {
                     first = max(range.location, line.characterIndex(for: probe) - 1)
                 }
                 for index in first..<NSMaxRange(range) {
-                    let mark: NSAttributedString
+                    let mark: CTLine
                     switch text.character(at: index) {
                     case 0x20: mark = space
                     case 0x09: mark = tab
@@ -221,7 +234,8 @@ final class EditorTextView: NSTextView {
                     }
                     let x = lineOrigin.x + line.locationForCharacter(at: index).x
                     if x > dirtyRect.maxX { break }
-                    mark.draw(at: CGPoint(x: x, y: y))
+                    context.textPosition = CGPoint(x: x, y: baseline)
+                    CTLineDraw(mark, context)
                 }
             }
             return true
