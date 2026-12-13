@@ -43,6 +43,14 @@ extension EditorTextView {
         var primary: Int
     }
 
+    /// Text right before and after a caret's selection that an input method replaces
+    /// along with it. The press-and-hold accent popup does: the letter held down is
+    /// typed first, and the accent picked then takes its place.
+    struct Surroundings: Equatable {
+        var before = ""
+        var after = ""
+    }
+
     /// What the carets need between edits; kept on the view (see `caretState`).
     final class CaretState {
         /// The text view's selection, with the direction it was made in, while there are
@@ -56,6 +64,9 @@ extension EditorTextView {
         /// Set while the carets themselves move the selection or edit the text, which
         /// otherwise drop them.
         var isUpdating = false
+        /// What the text being composed took the place of next to the selection, for the
+        /// other carets to give up too once it's committed.
+        var composedOver = Surroundings()
         var indicators: [NSTextInsertionIndicator] = []
         var focusObservers: [NSObjectProtocol] = []
     }
@@ -117,6 +128,7 @@ extension EditorTextView {
     func removeExtraCarets() {
         guard hasExtraCarets else { return }
         caretState.extras = []
+        caretState.composedOver = Surroundings()
         caretState.selectionIsBackward = caretState.primary.head < caretState.primary.anchor
         updateCaretIndicators()
     }
@@ -141,27 +153,38 @@ extension EditorTextView {
             return
         }
         guard hasExtraCarets, !hasMarkedText(),
-              replacementRange.location == NSNotFound || replacementRange == selectedRange() else {
+              let surroundings = surroundings(replacedBy: replacementRange, around: selectedRange()) else {
             super.insertText(insertString, replacementRange: replacementRange)
             return
         }
-        editAtCarets(actionName: "Typing") { _, caret in (caret.range, insertion) }
+        let text = string as NSString
+        editAtCarets(actionName: "Typing") { _, caret in
+            Self.range(of: caret, with: surroundings, in: text).map { ($0, insertion) }
+        }
     }
 
     // Text composed with an input method (a dead key such as ⌥E, the accent popup, a
     // Chinese, Japanese or Vietnamese input method) shows at the selection alone while
     // it's being composed, as marked text, and the other carets wait. Once it's
-    // committed, they get the same text.
+    // committed, they get the same text, in place of what it replaced at the selection.
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        let replaced = hasMarkedText() ? markedRange() : self.selectedRange()
+        let isComposing = hasMarkedText()
+        let current = isComposing ? markedRange() : self.selectedRange()
         // The text view unmarks by setting empty marked text, then inserting the text.
-        guard hasExtraCarets, !caretState.isUpdating, replacementRange.location == NSNotFound || replacementRange == replaced else {
+        // Only the first marked text can take text next to the selection with it.
+        guard hasExtraCarets, !caretState.isUpdating,
+              let surroundings = surroundings(replacedBy: replacementRange, around: current),
+              !isComposing || surroundings == Surroundings() else {
             super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
             return
         }
-        // So the composed text is its own undo step, not part of the typing before it.
-        if !hasMarkedText() { breakUndoCoalescing() }
+        if !isComposing {
+            // So the composed text is its own undo step, not part of the typing before it.
+            breakUndoCoalescing()
+            caretState.composedOver = surroundings
+        }
+        let replaced = replacementRange.location == NSNotFound ? current : replacementRange
         changeAtSelectionKeepingCarets(replacing: replaced) {
             super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         }
@@ -177,13 +200,46 @@ extension EditorTextView {
     }
 
     /// Lets `commit`, the text view's own committing, put `text` in place of the marked
-    /// text at the selection, then puts it in at the other carets too: a second undo
-    /// step, as the selection's change is already one.
+    /// text at the selection, then puts it in at the other carets too, in place of what
+    /// composing replaced at the selection: a second undo step, as the selection's
+    /// change is already one.
     private func finishComposing(with text: String, _ commit: () -> Void) {
+        let surroundings = caretState.composedOver
+        caretState.composedOver = Surroundings()
         changeAtSelectionKeepingCarets(replacing: markedRange(), commit)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || surroundings != Surroundings() else { return }
         let primary = carets.primary
-        editAtCarets(actionName: "Typing") { index, caret in index == primary ? nil : (caret.range, text) }
+        let content = string as NSString
+        editAtCarets(actionName: "Typing") { index, caret in
+            index == primary ? nil : Self.range(of: caret, with: surroundings, in: content).map { ($0, text) }
+        }
+    }
+
+    /// The text next to `selection` that `replacement`, the range an input method asks
+    /// to replace, takes in. None for no range of its own (`NSNotFound`) or the
+    /// selection itself; `nil` for a range somewhere else, which isn't the carets' to
+    /// repeat.
+    private func surroundings(replacedBy replacement: NSRange, around selection: NSRange) -> Surroundings? {
+        guard replacement.location != NSNotFound else { return Surroundings() }
+        let text = string as NSString
+        guard replacement.location <= selection.location, NSMaxRange(replacement) >= NSMaxRange(selection),
+              NSMaxRange(replacement) <= text.length else { return nil }
+        let before = NSRange(location: replacement.location, length: selection.location - replacement.location)
+        let after = NSRange(location: NSMaxRange(selection), length: NSMaxRange(replacement) - NSMaxRange(selection))
+        return Surroundings(before: text.substring(with: before), after: text.substring(with: after))
+    }
+
+    /// The caret's selection with `surroundings` taken in, or `nil` when the text next
+    /// to it is something else: that caret then stays as it is.
+    private static func range(of caret: Caret, with surroundings: Surroundings, in text: NSString) -> NSRange? {
+        let before = surroundings.before as NSString, after = surroundings.after as NSString
+        let selection = caret.range
+        let range = NSRange(location: selection.location - before.length, length: before.length + selection.length + after.length)
+        guard range.location >= 0, NSMaxRange(range) <= text.length,
+              before.isEqual(to: text.substring(with: NSRange(location: range.location, length: before.length))),
+              after.isEqual(to: text.substring(with: NSRange(location: NSMaxRange(selection), length: after.length)))
+        else { return nil }
+        return range
     }
 
     /// Runs `change`, which replaces `replaced` at the selection, keeping the other
