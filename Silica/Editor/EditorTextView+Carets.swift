@@ -132,14 +132,75 @@ extension EditorTextView {
     // MARK: Editing at every caret
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
-        let selection = selectedRange()
+        // The text view's own committing and unmarking come through here too.
+        guard !caretState.isUpdating else { return super.insertText(insertString, replacementRange: replacementRange) }
+        let insertion = (insertString as? NSAttributedString)?.string ?? (insertString as? String) ?? ""
+        if hasExtraCarets, hasMarkedText(),
+           replacementRange.location == NSNotFound || replacementRange == markedRange() {
+            finishComposing(with: insertion) { super.insertText(insertString, replacementRange: replacementRange) }
+            return
+        }
         guard hasExtraCarets, !hasMarkedText(),
-              replacementRange.location == NSNotFound || replacementRange == selection else {
+              replacementRange.location == NSNotFound || replacementRange == selectedRange() else {
             super.insertText(insertString, replacementRange: replacementRange)
             return
         }
-        let insertion = (insertString as? NSAttributedString)?.string ?? (insertString as? String) ?? ""
         editAtCarets(actionName: "Typing") { _, caret in (caret.range, insertion) }
+    }
+
+    // Text composed with an input method (a dead key such as ⌥E, the accent popup, a
+    // Chinese, Japanese or Vietnamese input method) shows at the selection alone while
+    // it's being composed, as marked text, and the other carets wait. Once it's
+    // committed, they get the same text.
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let replaced = hasMarkedText() ? markedRange() : self.selectedRange()
+        // The text view unmarks by setting empty marked text, then inserting the text.
+        guard hasExtraCarets, !caretState.isUpdating, replacementRange.location == NSNotFound || replacementRange == replaced else {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+            return
+        }
+        // So the composed text is its own undo step, not part of the typing before it.
+        if !hasMarkedText() { breakUndoCoalescing() }
+        changeAtSelectionKeepingCarets(replacing: replaced) {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        }
+    }
+
+    /// Commits the marked text as it stands, as the input method has the editor do when
+    /// it loses focus.
+    override func unmarkText() {
+        // The text view unmarks while it commits, too.
+        guard hasExtraCarets, hasMarkedText(), !caretState.isUpdating else { return super.unmarkText() }
+        let marked = (string as NSString).substring(with: markedRange())
+        finishComposing(with: marked) { super.unmarkText() }
+    }
+
+    /// Lets `commit`, the text view's own committing, put `text` in place of the marked
+    /// text at the selection, then puts it in at the other carets too: a second undo
+    /// step, as the selection's change is already one.
+    private func finishComposing(with text: String, _ commit: () -> Void) {
+        changeAtSelectionKeepingCarets(replacing: markedRange(), commit)
+        guard !text.isEmpty else { return }
+        let primary = carets.primary
+        editAtCarets(actionName: "Typing") { index, caret in index == primary ? nil : (caret.range, text) }
+    }
+
+    /// Runs `change`, which replaces `replaced` at the selection, keeping the other
+    /// carets: those after it move with the text.
+    private func changeAtSelectionKeepingCarets(replacing replaced: NSRange, _ change: () -> Void) {
+        let length = (string as NSString).length
+        caretState.isUpdating = true
+        change()
+        caretState.isUpdating = false
+        let shift = (string as NSString).length - length
+        caretState.extras = caretState.extras.map { caret in
+            guard caret.range.location >= NSMaxRange(replaced) else { return caret }
+            return Caret(anchor: caret.anchor + shift, head: caret.head + shift)
+        }
+        let selection = selectedRange()
+        caretState.primary = Caret(anchor: selection.location, head: NSMaxRange(selection))
+        updateCaretIndicators()
     }
 
     /// Pastes at every caret. Text with a line for each caret, as copied from as many
