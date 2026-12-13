@@ -3,6 +3,28 @@
     <channel>
         <title>Silica</title>
         <item>
+            <title>0.10.0</title>
+            <pubDate>Sun, 13 Dec 2026 22:56:31 +0800</pubDate>
+            <link>https://github.com/dqhieu/Silica</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/dqhieu/Silica/releases</sparkle:fullReleaseNotesLink>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.10.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[### What's new
+
+- **Multiple carets.** **Editor › Add Caret Above** and **Add Caret Below** (⌥⌘↑ and ⌥⌘↓, or ⌃⇧↑ and ⌃⇧↓ in the Xcode preset) put another caret on the next line up or down. Typing, Paste, Return, Tab and Delete edit at every caret in one undo step, the arrow keys move them all, and Shift with the arrow keys selects at each one. Copy and Cut take each caret's selection as a line, and pasting as many lines as there are carets gives each caret its own. Accents, dead keys and input methods such as Vietnamese, Chinese or Japanese type at every caret too. Press Escape to go back to one caret. Contributed by Ted Lee.
+- **Invisible characters.** **View › Invisible Characters** (⌥⌘I) marks every space with ·, every tab with → and every line end with ¬ in light gray, so trailing whitespace and mixed indentation are easy to spot. There's also a **Show invisible characters** checkbox in **Settings › Editor**. Contributed by Ted Lee.
+- **Minified files no longer hang Silica.** Opening a file that is one very long line, such as minified JavaScript or CSS, could freeze Silica for anything from 40 seconds to several minutes. It now opens in a second or two. To keep it that way, a line longer than 10,000 characters wraps even when **View › Word Wrap** is off. Contributed by Ted Lee.
+- **A project inside a repository follows the repository's ignore rules.** When the project you open is a folder inside a larger repository, such as `apps/web` in a monorepo, Silica now applies the `.gitignore` files above the project as well, so folders like `dist/` or `.next/` are dimmed in the file tree and left out of Quick Open and Find in Project, as they are when you open the repository's root. Contributed by Onur Ugur.
+
+If you already have Silica, it will offer this update on its own, or choose **Silica › Check for Updates…**.
+
+Found a bug or have an idea? Please [open an issue](https://github.com/dqhieu/Silica/issues).
+
+]]></description>
+            <enclosure url="https://github.com/dqhieu/Silica/releases/download/v0.10.0/Silica-0.10.0.dmg" length="10357982" type="application/octet-stream" sparkle:edSignature="Ve/+wkZ2yr6CRCjt12bOSpZ299j4Py8B8nPRBIl6HPYf7FoxnGS+eW4KNWhDWhWh1dDHaLAbm/ov36+pUi+7BQ=="/>
+        </item>
+        <item>
             <title>0.9.1</title>
             <pubDate>Sat, 28 Nov 2026 10:38:07 +0800</pubDate>
             <link>https://github.com/dqhieu/Silica</link>
