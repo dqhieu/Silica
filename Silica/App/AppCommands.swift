@@ -251,6 +251,12 @@ struct AppCommands: Commands {
                 set: { settings.showsMinimap = $0 }
             ))
 
+            Toggle("Invisible Characters", isOn: Binding(
+                get: { settings.showsInvisibles },
+                set: { settings.showsInvisibles = $0 }
+            ))
+            .keybindShortcut(for: .toggleInvisibles, keybinds)
+
             Divider()
 
             // ⌘= also zooms in when nothing else uses it; see
