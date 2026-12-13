@@ -95,14 +95,19 @@ final class EditorTextView: NSTextView {
         observeFocusForCarets()
     }
 
+    // The window still has the old first responder while these run, so they say which
+    // way the focus went.
+
     override func becomeFirstResponder() -> Bool {
-        defer { if hasExtraCarets { updateCaretIndicators() } }
-        return super.becomeFirstResponder()
+        let became = super.becomeFirstResponder()
+        if became, hasExtraCarets { updateCaretIndicators(isFirstResponder: true) }
+        return became
     }
 
     override func resignFirstResponder() -> Bool {
-        defer { if hasExtraCarets { updateCaretIndicators() } }
-        return super.resignFirstResponder()
+        let resigned = super.resignFirstResponder()
+        if resigned, hasExtraCarets { updateCaretIndicators(isFirstResponder: false) }
+        return resigned
     }
 
     /// TextKit 2 can move its viewport toward `range` without scrolling the view when

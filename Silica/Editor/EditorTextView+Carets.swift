@@ -599,8 +599,11 @@ extension EditorTextView {
     // MARK: Drawing
 
     /// Whether the carets show as active: blinking, with the accent-colored highlight.
-    private var caretsAreActive: Bool {
-        NSApp.isActive && window?.isKeyWindow == true && window?.firstResponder === self
+    /// `isFirstResponder` says whether the editor has focus when the window can't yet:
+    /// it changes its first responder only after the view has agreed to become or
+    /// resign it.
+    private func caretsAreActive(isFirstResponder: Bool? = nil) -> Bool {
+        NSApp.isActive && window?.isKeyWindow == true && (isFirstResponder ?? (window?.firstResponder === self))
     }
 
     /// Redraws the extra carets when the window or the app gains or loses focus, as the
@@ -626,8 +629,9 @@ extension EditorTextView {
     }
 
     /// Puts an insertion indicator at each extra caret without a selection, blinking with
-    /// the text view's own, and redraws the extra selections.
-    func updateCaretIndicators() {
+    /// the text view's own, and redraws the extra selections. See `caretsAreActive` for
+    /// `isFirstResponder`.
+    func updateCaretIndicators(isFirstResponder: Bool? = nil) {
         let state = caretState
         let rects = state.extras.filter(\.isEmpty).compactMap { caretRect(at: $0.head) }
         while state.indicators.count > rects.count {
@@ -638,7 +642,7 @@ extension EditorTextView {
             addSubview(indicator)
             state.indicators.append(indicator)
         }
-        let isActive = caretsAreActive
+        let isActive = caretsAreActive(isFirstResponder: isFirstResponder)
         for (indicator, rect) in zip(state.indicators, rects) {
             indicator.frame = rect
             indicator.color = insertionPointColor
@@ -670,7 +674,7 @@ extension EditorTextView {
         }
         // Set after finding the rects: laying the text out to find them can change the
         // fill color.
-        (caretsAreActive ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
+        (caretsAreActive() ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
         rects.forEach { $0.fill() }
     }
 
