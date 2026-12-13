@@ -39,6 +39,9 @@ final class EditorTextView: NSTextView {
 
     private var cachedIndentation: Indentation?
 
+    /// The extra carets (see EditorTextView+Carets.swift).
+    let caretState = CaretState()
+
     var indentation: Indentation {
         if let cachedIndentation { return cachedIndentation }
         let detected = Self.detectIndentation(in: (textStorage?.string ?? "") as NSString)
@@ -75,8 +78,36 @@ final class EditorTextView: NSTextView {
 
     override func didChangeText() {
         super.didChangeText()
+        caretsDidSeeTextChange()
         // Guides follow the text, so any edit can move them.
         setNeedsDisplay(visibleRect)
+    }
+
+    // Extra carets move with the text's layout, and show only while the editor has focus.
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if hasExtraCarets { updateCaretIndicators() }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observeFocusForCarets()
+    }
+
+    // The window still has the old first responder while these run, so they say which
+    // way the focus went.
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became, hasExtraCarets { updateCaretIndicators(isFirstResponder: true) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned, hasExtraCarets { updateCaretIndicators(isFirstResponder: false) }
+        return resigned
     }
 
     /// TextKit 2 can move its viewport toward `range` without scrolling the view when
@@ -90,6 +121,7 @@ final class EditorTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawExtraSelections(in: dirtyRect)
         if showsIndentGuides {
             drawIndentGuides(in: dirtyRect)
         }
