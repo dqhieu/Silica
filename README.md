@@ -57,7 +57,8 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   Xcode, Solarized, Catppuccin, Gruvbox, Tokyo Night, Rosé Pine and Dracula.
 - **Your fonts.** Choose the editor's font and size, and set the sidebar's text size
   on its own, in Settings › Fonts & Colors.
-- **Markdown preview**, with highlighted code blocks.
+- **Markdown preview**, with highlighted code blocks. Silica remembers your last choice
+  of source or preview when you open another Markdown file.
 - **CSV preview.** See `.csv` and `.tsv` files as a table.
 - **HTML preview.** `.html` files render as in a browser, with their styles, images
   and scripts, and with your unsaved changes.

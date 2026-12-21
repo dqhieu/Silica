@@ -290,7 +290,7 @@ final class WorkspaceModel {
         }
         // Links to files open here, like Quick Open's results.
         terminal.onOpenFile = { [weak self] url, line in
-            self?.open(url)
+            self?.open(url, preferSource: line != nil)
             self?.reveal(url)
             if let line { self?.goToLine(line) }
         }
@@ -340,7 +340,7 @@ final class WorkspaceModel {
         let url = url(forRelativePath: change.path)
         // A submodule is listed as a whole; there is no file to compare.
         if Self.isDirectory(url) { return }
-        open(url)
+        open(url, preferSource: true)
         // A conflict is settled in the editor, where the conflict bar is, so
         // that's what selecting it shows: the text with git's markers.
         if change.status == .conflicted {
@@ -703,7 +703,7 @@ final class WorkspaceModel {
     func openChanges(_ file: GitCommitFile, in commit: GitCommit) {
         let url = url(forRelativePath: file.path)
         if Self.isDirectory(url) { return }
-        open(url)
+        open(url, preferSource: true)
         buffers[url]?.setAuxiliaryPane(focusedPane)
         buffers[url]?.showChanges(
             path: file.path, status: file.status, originalPath: file.originalPath, commit: commit
@@ -725,7 +725,7 @@ final class WorkspaceModel {
 
     /// Opens a search result with the match selected.
     func openSearchMatch(_ url: URL, range: NSRange) {
-        open(url)
+        open(url, preferSource: true)
         guard let buffer = buffers[url] else { return }
         showText(of: buffer)
         // Once the editor for the file is in the window.
@@ -785,7 +785,7 @@ final class WorkspaceModel {
     /// Opens a Quick Open result; "name:42" also jumps to line 42.
     func openFromQuickOpen(_ url: URL, line: Int? = nil) {
         hideQuickOpen()
-        open(url)
+        open(url, preferSource: line != nil)
         reveal(url)
         if let line { goToLine(line) }
     }
@@ -958,7 +958,12 @@ final class WorkspaceModel {
     /// Opens a file in the focused pane, whichever other panes have it open. What
     /// has a single view (an image, a PDF, a video) is gone to in the pane it's in.
     func open(_ url: URL) {
-        if buffers[url] == nil {
+        open(url, preferSource: false)
+    }
+
+    func open(_ url: URL, preferSource: Bool) {
+        let isNew = buffers[url] == nil
+        if isNew {
             buffers[url] = makeBuffer(for: url)
         }
         if paneTabs[focusedPane]?.contains(url) != true,
@@ -966,6 +971,11 @@ final class WorkspaceModel {
             paneTabs[focusedPane, default: PaneTabs()].insert(url)
         }
         activate(url)
+        if isNew, !preferSource, let buffer = buffers[url], buffer.previewFormat == .markdown,
+           EditorSettings.shared.previewsMarkdown {
+            buffer.setAuxiliaryPane(focusedPane)
+            buffer.setShowingPreview(true)
+        }
     }
 
     private func makeBuffer(for url: URL) -> EditorBuffer {
@@ -1315,6 +1325,9 @@ final class WorkspaceModel {
     /// Switches a pane between a file's source and its preview. A preview that's
     /// showing in another pane comes over to this one.
     func setShowingPreview(_ show: Bool, of buffer: EditorBuffer, in pane: PaneLayout.PaneID) {
+        if buffer.previewFormat == .markdown {
+            EditorSettings.shared.previewsMarkdown = show
+        }
         if show {
             let wasElsewhere = buffer.isShowingPreview && !hostsAuxiliaryView(of: buffer, in: pane)
             buffer.setAuxiliaryPane(pane)
