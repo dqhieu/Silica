@@ -422,7 +422,7 @@ final class EditorBuffer: Identifiable {
         }
         diskSnapshot = attributes.map { DiskSnapshot(attributes: $0, digest: Self.digest(of: data)) }
 
-        guard !Self.looksBinary(data), let (text, encoding) = Self.decode(data) else {
+        guard !TextFile.looksBinary(data), let (text, encoding) = TextFile.decode(data) else {
             content = .binary
             encoding = .utf8
             return
@@ -620,6 +620,26 @@ final class EditorBuffer: Identifiable {
         controller.reveal(NSRange(location: first.location, length: max(first.length - 1, 0)))
     }
 
+    // MARK: Replace in Project
+
+    /// Replaces everything `request` finds in the text, as one undoable edit that is
+    /// left unsaved. Returns where the matches were.
+    func replaceAll(_ request: ProjectReplace.Request) -> [NSRange] {
+        guard let textView = textController?.textView else { return [] }
+        let ranges = request.ranges(in: textView.string as NSString)
+        textView.applyEdits(in: ranges, with: request.replacement, actionName: "Replace All")
+        return ranges
+    }
+
+    /// Replaces the match at `range`, if it's still there: the text may have been
+    /// edited since it was searched.
+    func replaceMatch(at range: NSRange, _ request: ProjectReplace.Request) -> Bool {
+        guard let textView = textController?.textView,
+              request.query.matches(at: range, in: textView.string as NSString) else { return false }
+        textView.applyEdits(in: [range], with: request.replacement, actionName: "Replace")
+        return true
+    }
+
     // MARK: Blame
 
     /// Who last changed each line of the file on disk, once that has been read;
@@ -784,8 +804,8 @@ final class EditorBuffer: Identifiable {
     }
 
     private func revert(to data: Data) {
-        guard let controller = textController, !Self.looksBinary(data),
-              let (text, newEncoding) = Self.decode(data) else { return }
+        guard let controller = textController, !TextFile.looksBinary(data),
+              let (text, newEncoding) = TextFile.decode(data) else { return }
         encoding = newEncoding
         controller.replaceText(with: text)
         diskSnapshot = Self.attributes(of: url).map { DiskSnapshot(attributes: $0, digest: Self.digest(of: data)) }
@@ -889,29 +909,9 @@ final class EditorBuffer: Identifiable {
             guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
             defer { try? handle.close() }
             guard let head = try? handle.read(upToCount: 8192) else { return false }
-            return looksBinary(head)
+            return TextFile.looksBinary(head)
         }
         return true
-    }
-
-    private static func looksBinary(_ data: Data) -> Bool {
-        data.prefix(8192).contains(0)
-    }
-
-    private static func decode(_ data: Data) -> (String, String.Encoding)? {
-        if let text = String(data: data, encoding: .utf8) {
-            return (text, .utf8)
-        }
-        var converted: NSString?
-        var usedLossy: ObjCBool = false
-        let raw = NSString.stringEncoding(
-            for: data,
-            encodingOptions: [.allowLossyKey: false],
-            convertedString: &converted,
-            usedLossyConversion: &usedLossy
-        )
-        guard raw != 0, let converted else { return nil }
-        return (converted as String, String.Encoding(rawValue: raw))
     }
 }
 

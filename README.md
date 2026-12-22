@@ -39,8 +39,9 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 - **A file tree that keeps its bearings.** Scrolled deep into a project, the folders
   that contain the rows you're looking at stay pinned at the top. Folders show their
   Finder icons, so custom icons and packages such as `.xcodeproj` look like what they are.
-- **Quick Open and project search.** Jump to any file with fuzzy matching, or search
-  the text of every file in the project.
+- **Quick Open, project search and replace.** Jump to any file with fuzzy matching, or
+  search the text of every file in the project and replace what it finds: one match,
+  one file's, or all of them at once.
 - **Tabs.** Drag tabs to reorder them, step through them with ⌃Tab, and close one with
   a middle click. With more tabs than fit, a mouse wheel scrolls the tab bar.
   Right-click a tab to reveal its file in the explorer or in Finder, or to copy its path.

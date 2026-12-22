@@ -345,6 +345,38 @@ extension EditorTextView {
         undoManager?.setActionName(actionName)
     }
 
+    /// Replaces each of `ranges`, which are in order and don't overlap, in one undoable
+    /// step. The selection stays on the text it was on.
+    func applyEdits(in ranges: [NSRange], with replacement: String, actionName: String) {
+        guard !ranges.isEmpty else { return }
+        let growth = (replacement as NSString).length
+        func moved(_ position: Int) -> Int {
+            var shift = 0
+            for range in ranges where range.location < position {
+                // From inside a replaced range, to the end of what replaced it.
+                if position < NSMaxRange(range) { return range.location + shift + growth }
+                shift += growth - range.length
+            }
+            return position + shift
+        }
+        let selection = selectedRange()
+        let start = moved(selection.location)
+        let end = moved(NSMaxRange(selection))
+
+        guard shouldChangeText(inRanges: ranges.map { NSValue(range: $0) },
+                               replacementStrings: ranges.map { _ in replacement }) else { return }
+        // Not joined with typing done just before, which would be undone along with it.
+        breakUndoCoalescing()
+        textStorage?.beginEditing()
+        for range in ranges.reversed() {
+            replaceCharacters(in: range, with: replacement)
+        }
+        textStorage?.endEditing()
+        didChangeText()
+        undoManager?.setActionName(actionName)
+        setSelectedRange(NSRange(location: start, length: max(0, end - start)))
+    }
+
     private static func isIndentCharacter(_ character: unichar) -> Bool {
         character == 0x20 || character == 0x09
     }

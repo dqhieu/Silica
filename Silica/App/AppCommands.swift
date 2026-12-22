@@ -135,6 +135,9 @@ struct AppCommands: Commands {
                 .keybindShortcut(for: .findInProject, keybinds)
                 .disabled(workspace == nil)
 
+            Button("Replace in Project") { workspace?.showReplace() }
+                .disabled(workspace == nil)
+
             Button("Source Control") { workspace?.showChanges() }
                 .keybindShortcut(for: .sourceControl, keybinds)
                 .disabled(workspace?.git.isRepository != true)

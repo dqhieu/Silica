@@ -147,6 +147,7 @@ final class WorkspaceModel {
             NotificationCenter.default.removeObserver(terminationObserver)
             self.terminationObserver = nil
         }
+        replaceTask?.cancel()
         watcher?.stop()
         watcher = nil
         git.stop()
@@ -738,6 +739,116 @@ final class WorkspaceModel {
         // Once the editor for the file is in the window.
         DispatchQueue.main.async {
             buffer.textController?.reveal(range)
+        }
+    }
+
+    // MARK: Replace in Project
+
+    @ObservationIgnored private var replaceTask: Task<Void, Never>?
+
+    /// Shows Find in Project with its Replace field.
+    func showReplace() {
+        search.showsReplace = true
+        showSearch()
+    }
+
+    /// Replaces one match from the search results, in its file's editor, where it can
+    /// be undone. The file is opened if it isn't yet, as it is by selecting the match.
+    func replaceSearchMatch(_ match: SearchMatch, in url: URL) {
+        guard let request = search.replaceListedRequest else { return }
+        open(url, preferSource: true)
+        guard let buffer = buffers[url], buffer.replaceMatch(at: match.range, request) else {
+            // The file has changed since it was searched: look again.
+            NSSound.beep()
+            search.refresh()
+            return
+        }
+        search.removeReplaced(match, in: url)
+        showReplacement(request, at: match.range, in: url)
+        search.refresh()
+    }
+
+    /// Replaces every match in one file, in its editor too.
+    func replaceSearchMatches(in url: URL) {
+        guard let request = search.replaceListedRequest else { return }
+        open(url, preferSource: true)
+        if let first = buffers[url]?.replaceAll(request).first {
+            showReplacement(request, at: first, in: url)
+        } else {
+            NSSound.beep()
+        }
+        search.refresh()
+    }
+
+    /// Selects what a match was replaced with. The editor has focus then, so ⌘Z takes
+    /// the replacement back, and not what was typed in the sidebar's fields.
+    private func showReplacement(_ request: ProjectReplace.Request, at range: NSRange, in url: URL) {
+        openSearchMatch(url, range: NSRange(location: range.location, length: (request.replacement as NSString).length))
+    }
+
+    /// Replaces every match in the project, once asked: files open in a tab in their
+    /// editors, left unsaved, and the others on disk.
+    func replaceAllInProject() {
+        guard let request = search.replaceAllRequest else { return }
+        // What another app has just changed counts, in open files too.
+        syncOpenFilesWithDisk()
+        search.isReplacing = true
+        let root = rootURL
+        let overrides = search.unsavedTexts()
+        let openFiles = Set(buffers.filter { $0.value.textController != nil }.keys)
+        replaceTask = Task { [weak self] in
+            // Counted afresh: the results list stops at a number of matches, and may be
+            // behind what was typed last.
+            let plan = await Task.detached(priority: .userInitiated) {
+                ProjectReplace.plan(root: root, request: request, overrides: overrides, openFiles: openFiles)
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.search.isReplacing = false
+            guard !plan.files.isEmpty else {
+                self.search.notice = plan.outsideFileCount == 0
+                    ? "Nothing to replace"
+                    : "Nothing to replace in the project’s own files"
+                self.search.refresh()
+                return
+            }
+            self.confirm(plan.question, plan.explanation(of: request), button: "Replace All") { [weak self] in
+                self?.replaceAll(request, in: plan.files)
+            }
+        }
+    }
+
+    private func replaceAll(_ request: ProjectReplace.Request, in files: [ProjectReplace.File]) {
+        search.isReplacing = true
+        var edited = ProjectReplace.Outcome()
+        var closedFiles: [ProjectReplace.File] = []
+        for file in files {
+            // By what is open now, which can have changed while the question was up.
+            if let buffer = buffers[file.url], buffer.textController != nil {
+                edited.add(matches: buffer.replaceAll(request).count)
+            } else {
+                closedFiles.append(file)
+            }
+        }
+        // Not `replaceTask`, which closing the window cancels: the files are all written.
+        Task { [weak self, closedFiles] in
+            let written = await Task.detached(priority: .userInitiated) {
+                ProjectReplace.write(closedFiles, request: request)
+            }.value
+            guard let self else { return }
+            self.search.isReplacing = false
+            let fileCount = edited.fileCount + written.fileCount
+            self.search.notice = fileCount == 0 ? nil : ProjectReplace.summary(
+                matchCount: edited.matchCount + written.matchCount, fileCount: fileCount
+            )
+            self.refresh()
+            guard !written.failures.isEmpty else { return }
+            let count = written.failures.count
+            var lines = written.failures.prefix(5).map { "\($0.path): \($0.reason)" }
+            if count > 5 { lines.append("And \((count - 5).formatted()) more.") }
+            self.showAlert(
+                count == 1 ? "1 file couldn’t be changed." : "\(count.formatted()) files couldn’t be changed.",
+                info: lines.joined(separator: "\n")
+            )
         }
     }
 
