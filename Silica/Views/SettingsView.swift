@@ -143,6 +143,8 @@ private struct GeneralSettingsPane: View {
             Section("Projects") {
                 Toggle("Reopen a project’s tabs where you left them", isOn: $settings.restoresTabs)
                 Toggle("Keep parent folders in view while scrolling the file tree", isOn: $settings.pinsParentFolders)
+                Toggle("Expand folders when the arrow keys reach them in the file tree", isOn: $settings.expandsFoldersWithArrowKeys)
+                    .help("Also moves the keyboard to the editor when the arrow keys reach a file. When this is off, → and ← expand and collapse the selected folder, and the keyboard stays in the tree.")
                 Toggle("Fetch from a project’s git remote every few minutes", isOn: $settings.fetchesAutomatically)
                     .help("Keeps the count of commits to pull current without pressing Fetch. If you approve each use of your SSH key, you’d be asked each time.")
             }

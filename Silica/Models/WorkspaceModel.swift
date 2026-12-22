@@ -14,6 +14,7 @@ final class WorkspaceModel {
     /// request so the tree scrolls even when the same file is revealed twice.
     private(set) var revealedURL: URL?
     private(set) var revealCount = 0
+    private var treeSelection = TreeSelection()
     var isSidebarVisible = true
     /// What the sidebar shows: the file tree, Find in Project or the changed files.
     var sidebarMode: SidebarMode = .explorer
@@ -162,13 +163,68 @@ final class WorkspaceModel {
 
     // MARK: Explorer
 
-    func handleSelectionChange() {
-        guard let url = selection else { return }
-        if url.hasDirectoryPath {
-            if let node = node(for: url) { toggleExpansion(of: node) }
-        } else {
-            open(url)
+    /// What moved the tree's selection.
+    enum SelectionSource {
+        /// The arrow keys, or typing a name.
+        case keyboard
+        case click
+        /// Not the list itself: another tab was selected, or a file revealed.
+        case elsewhere
+    }
+
+    func handleSelectionChange(from source: SelectionSource) {
+        guard let url = selection else {
+            treeSelection.reset()
+            return
         }
+        switch treeSelection.select(
+            url, withKeyboard: source == .keyboard, expandsFolders: EditorSettings.shared.expandsFoldersWithArrowKeys
+        ) {
+        case .toggleFolder:
+            if let node = node(for: url) { toggleExpansion(of: node) }
+        case .openFile:
+            // The selection following the active tab isn't a request for the file.
+            if source != .elsewhere || url != activeTab { open(url) }
+        case .showFile:
+            open(url, isPassing: true)
+        case nil:
+            break
+        }
+    }
+
+    /// A click on a row of the tree. Most only select it; on the row the arrow keys
+    /// went to, which is selected already, it does what selecting it with a click does.
+    func treeRowWasClicked(_ url: URL) {
+        guard selection == url else { return }
+        keepTab(url, in: focusedPane)
+        guard treeSelection.passedRow == url else { return }
+        let node = url.hasDirectoryPath ? node(for: url) : nil
+        let wasExpanded = node?.isExpanded
+        // Once the click has been through the list: on the folder's chevron, it has
+        // toggled the folder by then.
+        DispatchQueue.main.async { [self] in
+            guard selection == url else { return }
+            switch treeSelection.click(url) {
+            case .toggleFolder:
+                if let node, node.isExpanded == wasExpanded { toggleExpansion(of: node) }
+            case .openFile:
+                open(url)
+                switch activeBuffer?.content {
+                case .text, .pdf: focusPaneContent()
+                // Nothing in it that would take the keyboard from the tree.
+                default: break
+                }
+            case .showFile, nil:
+                break
+            }
+        }
+    }
+
+    /// Whether the file is on show because the arrow keys reached it in the tree,
+    /// which still has the keyboard to go on to the next one. Once the keyboard has
+    /// gone elsewhere, what the pane shows takes it as usual.
+    func keepsKeyboardInTree(for url: URL) -> Bool {
+        treeSelection.passedRow == url && window?.firstResponder is NSTableView
     }
 
     func toggleExpansion(of node: FileNode) {
@@ -1078,7 +1134,10 @@ final class WorkspaceModel {
     ///
     /// Markdown opens as it was last chosen to be shown, unless `preferSource` is
     /// set: something in the text is about to be gone to, or typed.
-    func open(_ url: URL, preferSource: Bool = false) {
+    ///
+    /// A file the arrow keys are passing in the tree (`isPassing`) leaves the keyboard
+    /// there, and its tab is the next such file's unless something keeps it.
+    func open(_ url: URL, preferSource: Bool = false, isPassing: Bool = false) {
         if buffers[url] == nil {
             let buffer = makeBuffer(for: url)
             buffer.awaitsPreferredView = true
@@ -1087,9 +1146,38 @@ final class WorkspaceModel {
         if preferSource { buffers[url]?.awaitsPreferredView = false }
         if paneTabs[focusedPane]?.contains(url) != true,
            buffers[url]?.allowsSeveralPanes == true || panes(holding: url).isEmpty {
-            paneTabs[focusedPane, default: PaneTabs()].insert(url)
+            if isPassing {
+                insertPassingTab(url)
+            } else {
+                paneTabs[focusedPane, default: PaneTabs()].insert(url)
+            }
         }
-        activate(url)
+        activate(url, keepsTab: !isPassing, keepsKeyboardInTree: isPassing)
+    }
+
+    private func insertPassingTab(_ url: URL) {
+        // Edits made in another pane, whose tab has closed since: this one has them now.
+        if let last = paneTabs[focusedPane]?.passing, buffers[last]?.needsSaving == true {
+            keepTab(last, in: focusedPane)
+        }
+        guard let replaced = paneTabs[focusedPane, default: PaneTabs()].insertPassing(url),
+              panes(holding: replaced).isEmpty else { return }
+        buffers[replaced] = nil
+    }
+
+    /// The tab a pane reuses for the next file the arrow keys reach in the tree.
+    func passingTab(in pane: PaneLayout.PaneID) -> URL? {
+        paneTabs[pane]?.passing
+    }
+
+    /// The file is wanted: its tab in the pane isn't reused.
+    private func keepTab(_ url: URL, in pane: PaneLayout.PaneID) {
+        if paneTabs[pane]?.passing == url { paneTabs[pane]?.keep(url) }
+    }
+
+    /// A click landed on what the pane shows, under its tabs.
+    func paneContentWasClicked(_ pane: PaneLayout.PaneID) {
+        if let url = activeTab(in: pane) { keepTab(url, in: pane) }
     }
 
     /// Gives the tabs that panes show for the first time the last chosen view. Not
@@ -1116,6 +1204,10 @@ final class WorkspaceModel {
             if savesFirst, buffer.isDirty, !self.save(buffer) { return }
             self.git.setIndexContent(of: path, to: content)
         }
+        buffer.onEdit = { [weak self, weak buffer] in
+            guard let self, let url = buffer?.url else { return }
+            for pane in self.panes(holding: url) { self.keepTab(url, in: pane) }
+        }
         // Links in a preview open other project files here, like Quick Open.
         buffer.openFile = { [weak self] target in
             self?.open(target)
@@ -1126,12 +1218,16 @@ final class WorkspaceModel {
 
     /// Shows a file's tab in a pane, and goes to that pane: the pane named, or the
     /// focused one if it has the tab, or the first that does.
-    func activate(_ url: URL, in pane: PaneLayout.PaneID? = nil) {
+    func activate(
+        _ url: URL, in pane: PaneLayout.PaneID? = nil, keepsTab: Bool = true, keepsKeyboardInTree: Bool = false
+    ) {
         guard let pane = pane ?? self.pane(for: url), paneTabs[pane]?.contains(url) == true else { return }
+        if keepsTab { keepTab(url, in: pane) }
+        if !keepsKeyboardInTree { treeSelection.reset() }
         if paneTabs[pane]?.active != url { paneTabs[pane]?.activate(url) }
         if pane != focusedPane {
             focusedPane = pane
-            focusPaneContent()
+            if !keepsKeyboardInTree { focusPaneContent() }
         }
         noteActiveTab()
     }
@@ -1154,7 +1250,7 @@ final class WorkspaceModel {
     /// Select Next Tab / Select Previous Tab: the tab `offset` places along the bar from the
     /// active one, going round from either end to the other.
     func activateTab(offsetBy offset: Int) {
-        if let url = paneTabs[focusedPane]?.tab(offsetBy: offset) { activate(url) }
+        if let url = paneTabs[focusedPane]?.tab(offsetBy: offset) { activate(url, keepsTab: false) }
     }
 
     /// New File (⌘N): an empty "Untitled-N" tab, saved somewhere only when asked.
@@ -1245,6 +1341,7 @@ final class WorkspaceModel {
             var tabs = paneTabs
             var shown = PaneTabs()
             if let url = url ?? activeTab(in: source), tabs[source]?.contains(url) == true {
+                tabs[source]?.keep(url)
                 if buffers[url]?.allowsSeveralPanes == true {
                     shown.insert(url)
                 } else if self.tabs(in: source).count > 1 {
@@ -1307,7 +1404,7 @@ final class WorkspaceModel {
             }
             // What was being looked at stays in view.
             let active = wasFocused ? (moved.active ?? kept.active) : kept.active
-            tabs[heir] = PaneTabs(tabs: kept.tabs + moved.tabs, active: active)
+            tabs[heir] = PaneTabs(tabs: kept.tabs + moved.tabs, active: active, passing: kept.passing)
             paneTabs = tabs
             if wasFocused { focusedPane = heir }
         }
@@ -1342,7 +1439,7 @@ final class WorkspaceModel {
                 layout.remove(other)
             }
             // The pane goes on showing what it showed.
-            tabs[kept] = PaneTabs(tabs: joined, active: own.active)
+            tabs[kept] = PaneTabs(tabs: joined, active: own.active, passing: own.passing)
             paneTabs = tabs
             focusedPane = kept
         }
@@ -1746,7 +1843,10 @@ final class WorkspaceModel {
                 let urls = pane.tabs.compactMap { reopened[$0] }.filter {
                     placed.insert($0).inserted || buffers[$0]?.allowsSeveralPanes == true
                 }
-                tabs[pane.id] = PaneTabs(tabs: urls, active: pane.activeTab.flatMap { reopened[$0] })
+                tabs[pane.id] = PaneTabs(
+                    tabs: urls, active: pane.activeTab.flatMap { reopened[$0] },
+                    passing: pane.passingTab.flatMap { reopened[$0] }
+                )
             }
             // A pane none of whose files are left has nothing to come back with.
             for pane in layout.panes where tabs[pane]?.isEmpty != false {
@@ -1757,16 +1857,19 @@ final class WorkspaceModel {
             let rest = order.filter { !placed.contains($0) }
             if !rest.isEmpty {
                 let kept = tabs[focused] ?? PaneTabs()
-                tabs[focused] = PaneTabs(tabs: kept.tabs + rest, active: kept.active)
+                tabs[focused] = PaneTabs(tabs: kept.tabs + rest, active: kept.active, passing: kept.passing)
             }
         } else {
-            tabs[focused] = PaneTabs(tabs: order, active: session.activeTab.map(sessionURL(for:)))
+            tabs[focused] = PaneTabs(
+                tabs: order, active: session.activeTab.map(sessionURL(for:)),
+                passing: session.passingTab.map(sessionURL(for:))
+            )
         }
         self.layout = layout
         paneTabs = tabs
         focusedPane = focused
         if let active = activeTab {
-            activate(active)
+            activate(active, keepsTab: false)
             reveal(active)
         }
     }
@@ -1791,13 +1894,17 @@ final class WorkspaceModel {
         let split = layout.isSplit ? ProjectSession.Split(
             layout: layout,
             panes: layout.panes.map { pane in
-                .init(id: pane, tabs: self.tabs(in: pane).compactMap { path($0) }, activeTab: path(activeTab(in: pane)))
+                .init(
+                    id: pane, tabs: self.tabs(in: pane).compactMap { path($0) },
+                    activeTab: path(activeTab(in: pane)), passingTab: path(passingTab(in: pane))
+                )
             },
             focused: focusedPane
         ) : nil
         let session = ProjectSession(
             tabs: tabs,
             activeTab: path(activeTab),
+            passingTab: layout.isSplit ? nil : path(passingTab(in: focusedPane)),
             isSidebarVisible: isSidebarVisible,
             split: split,
             savedAt: .now

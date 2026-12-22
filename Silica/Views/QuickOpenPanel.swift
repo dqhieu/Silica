@@ -37,7 +37,9 @@ private struct QuickOpenPanel: View {
         .frame(maxWidth: 640)
         .glassSurface(in: .rect(cornerRadius: 16))
         .onAppear {
-            isSearchFocused = true
+            // A turn later, or the file tree holds on to the keyboard if it has it: the
+            // arrow keys would go on moving through it, and Return would rename a file.
+            DispatchQueue.main.async { isSearchFocused = true }
             placeCursorAtEnd()
         }
         .onChange(of: model.presentationCount) { placeCursorAtEnd() }

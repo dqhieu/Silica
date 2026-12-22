@@ -237,4 +237,62 @@ struct PaneTabsTests {
         #expect(tabs.tabs == [file("a"), file("c")])
         #expect(tabs.active == file("c"))
     }
+
+    // MARK: The tab files passed in the tree share
+
+    @Test func passedFilesShareATabInItsPlace() {
+        var tabs = PaneTabs(tabs: [file("a"), file("b")], active: file("a"))
+        #expect(tabs.insertPassing(file("c")) == nil)
+        #expect(tabs.tabs == [file("a"), file("c"), file("b")])
+        #expect(tabs.passing == file("c"))
+        #expect(tabs.insertPassing(file("d")) == file("c"))
+        #expect(tabs.tabs == [file("a"), file("d"), file("b")])
+        #expect(tabs.active == file("d"))
+        #expect(tabs.passing == file("d"))
+    }
+
+    @Test func passingAFileWithATabOnlyShowsIt() {
+        var tabs = PaneTabs(tabs: [file("a"), file("b")], active: file("a"))
+        _ = tabs.insertPassing(file("c"))
+        #expect(tabs.insertPassing(file("b")) == nil)
+        #expect(tabs.active == file("b"))
+        // Its tab isn't the shared one, which is still there for the next file.
+        #expect(tabs.passing == file("c"))
+        #expect(tabs.insertPassing(file("d")) == file("c"))
+        #expect(tabs.tabs == [file("a"), file("d"), file("b")])
+        // Going back to the file in the shared tab leaves it shared.
+        _ = tabs.insertPassing(file("a"))
+        #expect(tabs.insertPassing(file("d")) == nil)
+        #expect(tabs.passing == file("d"))
+    }
+
+    @Test func aKeptTabIsNotReplaced() {
+        var tabs = PaneTabs()
+        _ = tabs.insertPassing(file("a"))
+        tabs.keep(file("z"))
+        #expect(tabs.passing == file("a"))
+        tabs.keep(file("a"))
+        #expect(tabs.passing == nil)
+        #expect(tabs.insertPassing(file("b")) == nil)
+        #expect(tabs.tabs == [file("a"), file("b")])
+    }
+
+    @Test func theSharedTabCanCloseMoveAndBeRenamed() {
+        var tabs = PaneTabs(tabs: [file("a"), file("b")], active: file("b"), passing: file("b"))
+        tabs.retarget { $0 == file("b") ? file("c") : nil }
+        #expect(tabs.passing == file("c"))
+        tabs.move(file("c"), to: 0)
+        #expect(tabs.insertPassing(file("d")) == file("c"))
+        #expect(tabs.tabs == [file("d"), file("a")])
+        tabs.remove(file("d"))
+        #expect(tabs.passing == nil)
+        #expect(tabs.insertPassing(file("e")) == nil)
+        #expect(tabs.tabs == [file("a"), file("e")])
+    }
+
+    /// A session can name a file that's gone since.
+    @Test func aTabThatIsntThereCantBeShared() {
+        #expect(PaneTabs(tabs: [file("a")], passing: file("z")).passing == nil)
+        #expect(PaneTabs(tabs: [file("a")], passing: file("a")).passing == file("a"))
+    }
 }

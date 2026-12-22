@@ -28,7 +28,11 @@ final class EditorBuffer: Identifiable {
     let isUntitled: Bool
     private(set) var encoding: String.Encoding
 
-    var isDirty = false
+    var isDirty = false {
+        didSet { if isDirty, !oldValue { onEdit?() } }
+    }
+    /// Called when a file without unsaved edits gets some.
+    @ObservationIgnored var onEdit: (() -> Void)?
     /// The file was deleted or moved away after it was opened. The tab keeps its
     /// text; saving writes the file again.
     private(set) var isMissingOnDisk = false

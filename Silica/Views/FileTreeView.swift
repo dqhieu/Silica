@@ -7,6 +7,9 @@ struct FileTreeView: View {
     @State private var pinnedFolders = PinnedFolderTracker()
     @State private var draggedURL: URL?
     @State private var isRestoringSelection = false
+    /// How the list came to make the selection change that's about to be handled;
+    /// `nil` for one made elsewhere.
+    @State private var listSelectionSource: WorkspaceModel.SelectionSource?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,6 +42,8 @@ struct FileTreeView: View {
             }
         }
         .onChange(of: workspace.selection) { old, new in
+            let source = listSelectionSource ?? .elsewhere
+            listSelectionSource = nil
             if let dragged = draggedURL {
                 draggedURL = nil
                 if new == dragged {
@@ -51,7 +56,7 @@ struct FileTreeView: View {
                 isRestoringSelection = false
                 return
             }
-            workspace.handleSelectionChange()
+            workspace.handleSelectionChange(from: source)
         }
     }
 
@@ -139,10 +144,24 @@ struct FileTreeView: View {
     /// selection highlight from 10pt to the card inset (6pt) from the window's edge.
     static let listLeadingOutset: CGFloat = 4
 
+    /// The selection as the list changes it, which it does while it handles the key or
+    /// the click: the only time to tell one from the other. Changes made elsewhere
+    /// (a tab was selected, a new folder revealed) don't come through here.
+    private var listSelection: Binding<URL?> {
+        Binding(
+            get: { workspace.selection },
+            set: { url in
+                guard url != workspace.selection else { return }
+                listSelectionSource = NSApp.currentEvent?.type == .keyDown ? .keyboard : .click
+                workspace.selection = url
+            }
+        )
+    }
+
     private var tree: some View {
         let rows = visibleRows()
         return ScrollViewReader { proxy in
-            List(selection: $workspace.selection) {
+            List(selection: listSelection) {
                 if rows.isEmpty {
                     Text(workspace.isFilteringTree ? "No files match “\(workspace.treeFilter)”" : "This project is empty")
                         .font(.system(size: EditorSettings.shared.sidebarFontSize))
@@ -216,6 +235,8 @@ struct FileTreeView: View {
                 draggedURL = workspace.selection == url ? nil : url
             } onOptionClick: { url in
                 workspace.openInNewPane(url)
+            } onClick: { url in
+                workspace.treeRowWasClicked(url)
             })
             .overlay(alignment: .top) {
                 PinnedFolders(rows: rows, tracker: pinnedFolders, workspace: workspace)
@@ -530,6 +551,8 @@ private struct FileTreeDragSource: NSViewRepresentable {
     let onDragStart: (URL) -> Void
     /// A file was clicked with ⌥ held, which opens it in a new pane.
     let onOptionClick: (URL) -> Void
+    /// A file or folder was clicked with no modifier.
+    let onClick: (URL) -> Void
 
     func makeNSView(context: Context) -> SourceView { SourceView() }
 
@@ -538,6 +561,7 @@ private struct FileTreeDragSource: NSViewRepresentable {
         view.isEnabled = isEnabled
         view.onDragStart = onDragStart
         view.onOptionClick = onOptionClick
+        view.onClick = onClick
     }
 
     static func dismantleNSView(_ view: SourceView, coordinator: ()) {
@@ -549,6 +573,7 @@ private struct FileTreeDragSource: NSViewRepresentable {
         var isEnabled = true
         var onDragStart: (URL) -> Void = { _ in }
         var onOptionClick: (URL) -> Void = { _ in }
+        var onClick: (URL) -> Void = { _ in }
         private var monitor: Any?
         private var press: Press?
         private var draggedPress: Press?
@@ -597,6 +622,7 @@ private struct FileTreeDragSource: NSViewRepresentable {
                 if let press, modifiers == .option, !press.url.hasDirectoryPath {
                     onOptionClick(press.url)
                 }
+                if let press, modifiers == [] { onClick(press.url) }
                 press = nil
             default:
                 press = nil

@@ -256,6 +256,13 @@ private struct EditorPane: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                PaneClickTracker {
+                    if !workspace.isQuickOpenVisible { workspace.paneContentWasClicked(pane) }
+                    // The pane's own tracker, below, sees to the keyboard.
+                    return false
+                } settle: {}
+            )
             .overlay {
                 // Where a tab being dragged from another pane would land.
                 if workspace.tabDropPane == pane {
@@ -400,6 +407,7 @@ private struct EditorTabBar: View {
                         EditorTab(
                             url: url,
                             isActive: url == workspace.activeTab(in: pane),
+                            isPassing: url == workspace.passingTab(in: pane),
                             isInFocusedPane: pane == workspace.focusedPane,
                             isDirty: workspace.buffers[url]?.isDirty == true,
                             isMissing: workspace.buffers[url]?.isMissingOnDisk == true,
@@ -839,6 +847,8 @@ private struct EditorTab: View {
     let url: URL
     /// The tab its pane shows.
     let isActive: Bool
+    /// The next file the arrow keys reach in the tree takes its place.
+    let isPassing: Bool
     /// Whether its pane is the focused one: the active tab of another pane is drawn quieter.
     let isInFocusedPane: Bool
     let isDirty: Bool
@@ -874,8 +884,10 @@ private struct EditorTab: View {
                 .font(.callout)
                 .lineLimit(1)
                 .strikethrough(isMissing)
+                .italic(isPassing)
                 .help(isMissing ? "Deleted from disk. Save to write it again."
-                    : isChangedOnDisk ? "Changed on disk since you started editing it." : "")
+                    : isChangedOnDisk ? "Changed on disk since you started editing it."
+                    : isPassing ? "The next file you go to with the arrow keys opens here. Click or edit this one to keep it." : "")
 
             ZStack {
                 if isDirty && !isHovering {
@@ -957,6 +969,9 @@ private struct BufferView: View {
     /// the keyboard when it changes, and has no status bar.
     private var isFocused: Bool { workspace.focusedPane == pane }
 
+    /// Whether what it shows takes the keyboard when it's put in the card.
+    private var takesFocus: Bool { isFocused && !workspace.keepsKeyboardInTree(for: buffer.url) }
+
     /// Whether the pane still shows this buffer, for the AppKit views a tab takes
     /// along to another pane; see `TextViewHost`.
     private var isCurrent: () -> Bool {
@@ -988,7 +1003,7 @@ private struct BufferView: View {
         switch buffer.content {
         case .text(let first):
             if workspace.showsPreview(buffer, in: pane), let preview = buffer.preview {
-                PreviewHost(preview: preview, takesFocus: isFocused, isCurrent: isAuxiliaryHost)
+                PreviewHost(preview: preview, takesFocus: takesFocus, isCurrent: isAuxiliaryHost)
             } else {
                 // The pane's own editor on the text, which other panes may show too.
                 let controller = buffer.editor(in: pane) ?? first
@@ -1002,7 +1017,7 @@ private struct BufferView: View {
                         ConflictBar(buffer: buffer, workspace: workspace)
                     }
                     TextViewHost(
-                        controller: controller, takesFocus: isFocused, isCurrent: isCurrent,
+                        controller: controller, takesFocus: takesFocus, isCurrent: isCurrent,
                         arrowCursorRect: isFocused ? statusBarFrame : .zero
                     )
                     .overlay(alignment: .bottomTrailing) {
@@ -1019,9 +1034,9 @@ private struct BufferView: View {
         case .image(let file):
             ImagePreview(file: file)
         case .pdf(let file):
-            PDFPreview(file: file, name: buffer.name, takesFocus: isFocused, isCurrent: isCurrent)
+            PDFPreview(file: file, name: buffer.name, takesFocus: takesFocus, isCurrent: isCurrent)
         case .video(let file):
-            VideoPreview(file: file, name: buffer.name, takesFocus: isFocused)
+            VideoPreview(file: file, name: buffer.name, takesFocus: takesFocus)
         case .binary:
             ContentUnavailableView(
                 "Binary File",
@@ -1462,7 +1477,7 @@ private struct PDFPreview: View {
 
     var body: some View {
         if file.isLocked {
-            PDFPasswordPrompt(file: file, name: name)
+            PDFPasswordPrompt(file: file, name: name, takesFocus: takesFocus)
                 // Each locked tab keeps its own half-typed password.
                 .id(ObjectIdentifier(file))
         } else {
@@ -1492,6 +1507,7 @@ private struct PDFPreview: View {
 private struct PDFPasswordPrompt: View {
     let file: EditorBuffer.PDFFile
     let name: String
+    let takesFocus: Bool
 
     @State private var password = ""
     @State private var wasRejected = false
@@ -1513,7 +1529,7 @@ private struct PDFPasswordPrompt: View {
                     .disabled(password.isEmpty)
             }
         }
-        .onAppear { isFocused = true }
+        .onAppear { if takesFocus { isFocused = true } }
     }
 
     private func unlock() {

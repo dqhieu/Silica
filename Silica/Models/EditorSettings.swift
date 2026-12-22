@@ -44,6 +44,7 @@ final class EditorSettings {
         static let usesGlassEffect = "usesGlassEffect"
         static let restoresTabs = "restoresOpenTabs"
         static let pinsParentFolders = "fileTreePinsParentFolders"
+        static let expandsFoldersWithArrowKeys = "fileTreeExpandsFoldersWithArrowKeys"
     }
 
     /// Font size of the editor text; the line-number gutter scales with it.
@@ -241,6 +242,16 @@ final class EditorSettings {
         }
     }
 
+    /// Moving to a row of the file tree with the arrow keys does what clicking it
+    /// does: a folder expands or collapses, and a file takes the keyboard. Off, only
+    /// ← and → do that to a folder, and the keyboard stays in the tree.
+    var expandsFoldersWithArrowKeys: Bool {
+        didSet {
+            guard expandsFoldersWithArrowKeys != oldValue else { return }
+            store(expandsFoldersWithArrowKeys, Key.expandsFoldersWithArrowKeys, isDefault: !expandsFoldersWithArrowKeys)
+        }
+    }
+
     var canIncreaseFontSize: Bool { fontSize < Self.fontSizeRange.upperBound }
     var canDecreaseFontSize: Bool { fontSize > Self.fontSizeRange.lowerBound }
     var isDefaultFontSize: Bool { fontSize == Self.defaultFontSize }
@@ -273,6 +284,7 @@ final class EditorSettings {
         usesGlassEffect = defaults.object(forKey: Key.usesGlassEffect) as? Bool ?? true
         restoresTabs = defaults.object(forKey: Key.restoresTabs) as? Bool ?? true
         pinsParentFolders = defaults.object(forKey: Key.pinsParentFolders) as? Bool ?? true
+        expandsFoldersWithArrowKeys = defaults.bool(forKey: Key.expandsFoldersWithArrowKeys)
     }
 
     private func store(_ value: Any?, _ key: String, isDefault: Bool) {

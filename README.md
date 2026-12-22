@@ -25,6 +25,8 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 - **Projects.** Open a folder to get a window with a file tree. Files and folders
   your `.gitignore` excludes are dimmed, and the tree updates as files change on disk.
   Create, rename and move files to the Trash right in the tree, and filter it as you type.
+  Go through it with the arrow keys: → and ← expand and collapse a folder, and files
+  open as you reach them, in one tab that's reused until you click or edit the file.
 - **Git.** In a git repository, changed files carry a letter in the tree
   (M for modified, U for untracked and so on) and the status bar names the branch.
   The Source Control panel lists every changed file; select one to see its changes

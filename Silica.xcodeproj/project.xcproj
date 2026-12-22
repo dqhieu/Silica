@@ -60,6 +60,7 @@
             "Models/QuickOpenModel.swift",
             "Models/RecentProjectsStore.swift",
             "Models/TextFile.swift",
+            "Models/TreeSelection.swift",
           ],
         },
       ],
