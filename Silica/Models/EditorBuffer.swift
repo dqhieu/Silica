@@ -61,6 +61,9 @@ final class EditorBuffer: Identifiable {
     /// `nil` for every other kind of file.
     private(set) var previewFormat: PreviewFormat?
     private(set) var isShowingPreview = false
+    /// No pane has shown the file yet; when one does, it's in the view last chosen
+    /// for its format.
+    @ObservationIgnored var awaitsPreferredView = false
     /// Created the first time the preview is shown, then kept with the tab.
     @ObservationIgnored private(set) var preview: DocumentPreview?
     /// The file's changes since the last commit are shown in place of the editor

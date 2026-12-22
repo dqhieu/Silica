@@ -45,6 +45,7 @@ final class WorkspaceModel {
             scheduleSessionSave()
             // A pane that lost a file's tab has no more use for its editor on it.
             for (url, buffer) in buffers { buffer.keepEditors(in: panes(holding: url)) }
+            showPreferredViews()
         }
     }
     /// The pane that menu commands act on and files open in: the one last clicked
@@ -518,6 +519,12 @@ final class WorkspaceModel {
         !buffer.isUntitled && git.snapshot?.files[relativePath(of: buffer.url)] == .conflicted
     }
 
+    /// The same, going by the markers in the text until git has answered: a session
+    /// is restored before it has.
+    private func mayBeConflicted(_ buffer: EditorBuffer) -> Bool {
+        git.snapshot == nil ? !buffer.conflicts.isEmpty : isConflicted(buffer)
+    }
+
     // MARK: Branches
 
     /// From the branch picker: asks, then deletes a local branch.
@@ -957,23 +964,33 @@ final class WorkspaceModel {
 
     /// Opens a file in the focused pane, whichever other panes have it open. What
     /// has a single view (an image, a PDF, a video) is gone to in the pane it's in.
-    func open(_ url: URL) {
-        open(url, preferSource: false)
-    }
-
-    func open(_ url: URL, preferSource: Bool) {
-        let isNew = buffers[url] == nil
-        if isNew {
-            buffers[url] = makeBuffer(for: url)
+    ///
+    /// Markdown opens as it was last chosen to be shown, unless `preferSource` is
+    /// set: something in the text is about to be gone to, or typed.
+    func open(_ url: URL, preferSource: Bool = false) {
+        if buffers[url] == nil {
+            let buffer = makeBuffer(for: url)
+            buffer.awaitsPreferredView = true
+            buffers[url] = buffer
         }
+        if preferSource { buffers[url]?.awaitsPreferredView = false }
         if paneTabs[focusedPane]?.contains(url) != true,
            buffers[url]?.allowsSeveralPanes == true || panes(holding: url).isEmpty {
             paneTabs[focusedPane, default: PaneTabs()].insert(url)
         }
         activate(url)
-        if isNew, !preferSource, let buffer = buffers[url], buffer.previewFormat == .markdown,
-           EditorSettings.shared.previewsMarkdown {
-            buffer.setAuxiliaryPane(focusedPane)
+    }
+
+    /// Gives the tabs that panes show for the first time the last chosen view. Not
+    /// before then: a session can bring back many tabs, and each preview is a web view.
+    private func showPreferredViews() {
+        for pane in layout.panes {
+            guard let buffer = buffer(in: pane), buffer.awaitsPreferredView else { continue }
+            buffer.awaitsPreferredView = false
+            // A conflict is settled in the source, where the conflict bar is.
+            guard buffer.previewFormat == .markdown, EditorSettings.shared.previewsMarkdown,
+                  !mayBeConflicted(buffer) else { continue }
+            buffer.setAuxiliaryPane(pane)
             buffer.setShowingPreview(true)
         }
     }
@@ -1403,7 +1420,8 @@ final class WorkspaceModel {
         }
         refresh()
         reveal(url)
-        if !isDirectory { open(url) }
+        // It's empty: there's nothing to preview, only text to type.
+        if !isDirectory { open(url, preferSource: true) }
     }
 
     /// Renames in place; open tabs for the item (or anything inside a renamed folder)
@@ -1599,6 +1617,7 @@ final class WorkspaceModel {
                   FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory),
                   !isDirectory.boolValue else { continue }
             let buffer = makeBuffer(for: url)
+            buffer.awaitsPreferredView = true
             buffers[url] = buffer
             reopened[tab.path] = url
             order.append(url)
