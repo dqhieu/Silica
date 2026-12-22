@@ -41,6 +41,7 @@
           "inclusions": [
             "Editor/ConflictMarkers.swift",
             "Editor/Preview/CSVTable.swift",
+            "Editor/Preview/SequenceDiagram.swift",
             "Editor/Syntax/SyntaxColoring.swift",
             "Keybinds/KeyCommand.swift",
             "Keybinds/KeyboardLayout.swift",

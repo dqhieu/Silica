@@ -8,7 +8,7 @@ import Markdown
 /// inline formatting in headings, gives headings `id`s for `#anchor` links, colors
 /// fenced code with Silica's syntax highlighter, and tags each block with
 /// `data-line` (its 1-based source line) so the preview can scroll to, and report,
-/// a position in the source.
+/// a position in the source. Mermaid sequence diagrams are drawn (see `SequenceDiagram`).
 nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     private(set) var result = ""
     private var usedAnchors: [String: Int] = [:]
@@ -44,6 +44,12 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     }
 
     mutating func visitCodeBlock(_ codeBlock: CodeBlock) {
+        // One that can't be drawn, as when it's half typed, shows as code.
+        if SequenceDiagram.isCandidate(codeBlock.code, fenceName: codeBlock.language),
+           let diagram = SequenceDiagram(codeBlock.code) {
+            result += "<div class=\"diagram\"\(line(codeBlock)) style=\"--natural-width: \(diagram.width)px\">\(diagram.svg)</div>\n"
+            return
+        }
         let language = codeBlock.language.flatMap(SyntaxLanguage.init(fenceName:))
         let languageClass = codeBlock.language.map { " class=\"language-\(Self.escape($0))\"" } ?? ""
         result += "<pre\(line(codeBlock))><code\(languageClass)>"

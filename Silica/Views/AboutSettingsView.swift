@@ -129,6 +129,13 @@ struct Acknowledgement: Identifiable {
             website: URL(string: "https://ghostty.org")!,
             files: ["ghostty-LICENSE"]
         ),
+        Acknowledgement(
+            name: "Mermaid",
+            license: "MIT License",
+            holder: "Knut Sveidqvist and others",
+            website: URL(string: "https://mermaid.js.org")!,
+            files: ["mermaid-LICENSE", "mermaid-THIRD-PARTY-NOTICES"]
+        ),
     ]
 }
 

@@ -58,8 +58,9 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   Xcode, Solarized, Catppuccin, Gruvbox, Tokyo Night, Rosé Pine and Dracula.
 - **Your fonts.** Choose the editor's font and size, and set the sidebar's text size
   on its own, in Settings › Fonts & Colors.
-- **Markdown preview**, with highlighted code blocks. Silica remembers your last choice
-  of source or preview when you open another Markdown file.
+- **Markdown preview**, with highlighted code blocks, and with Mermaid sequence diagrams
+  (`sequenceDiagram` in a `mermaid` code block) drawn as diagrams. Silica remembers your
+  last choice of source or preview when you open another Markdown file.
 - **CSV preview.** See `.csv` and `.tsv` files as a table.
 - **HTML preview.** `.html` files render as in a browser, with their styles, images
   and scripts, and with your unsaved changes.
@@ -138,6 +139,7 @@ Bug reports, ideas and pull requests are welcome. Read
 Silica is released under the [MIT License](LICENSE). It includes
 [swift-markdown](https://github.com/swiftlang/swift-markdown),
 [swift-cmark](https://github.com/swiftlang/swift-cmark),
-[Sparkle](https://sparkle-project.org) and
-[libghostty-vt](https://lib.ghostty.org), whose licenses are in
+[Sparkle](https://sparkle-project.org),
+[libghostty-vt](https://lib.ghostty.org) and the sequence diagrams of
+[Mermaid](https://mermaid.js.org), whose licenses are in
 `Silica/Resources/Licenses` and in Settings › About.

@@ -1,0 +1,12 @@
+{
+  "name": "silica-mermaid-sequence",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mermaid-js/diagram-sequence": "13.0.0",
+    "@mermaid-js/mermaid-base": "13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

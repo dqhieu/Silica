@@ -388,6 +388,24 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         th, td { border: 1px solid rgba(128, 128, 128, 0.3); padding: 6px 12px; }
         th { font-weight: 600; background: rgba(128, 128, 128, 0.08); }
         img { max-width: 100%; }
+        /* A diagram's text is as large as the text around it. A wide one shrinks to fit,
+           but only while it can still be read; then it scrolls, like a table. */
+        .diagram { margin: 0 0 1em; overflow-x: auto; }
+        .diagram > svg {
+          --width: calc(var(--natural-width) * \(Double(size) / SequenceDiagram.fontSize));
+          display: block; margin: 0 auto; height: auto; max-width: none !important;
+          width: max(min(100%, var(--width)), 0.7 * var(--width));
+        }
+        .diagram {
+          --mermaid-primaryTextColor: currentColor; --mermaid-noteTextColor: currentColor;
+          --mermaid-actorBkg: rgba(128, 128, 128, 0.10); --mermaid-rectBkgColor: rgba(128, 128, 128, 0.12);
+          --mermaid-actorBorder: rgba(0, 0, 0, 0.35); --mermaid-actorLineColor: rgba(0, 0, 0, 0.22);
+          --mermaid-signalColor: #55555A; --mermaid-sequenceNumberColor: #FFFFFF;
+          /* Drawn over lines, so not see-through. */
+          --mermaid-mainBkg: #FFFFFF; --mermaid-labelBoxBkgColor: #F4F4F5;
+          --mermaid-activationBkgColor: #E4E4E7; --mermaid-activationBorderColor: #A9A9AF;
+          --mermaid-noteBkgColor: #FFF7DB; --mermaid-noteBorderColor: #E0CB86;
+        }
         /* CSV: a table as wide as its columns. The page scrolls both ways, under a
            header row that stays at the top. Borders are drawn per cell, as collapsed
            ones don't move with a sticky row. */
@@ -407,6 +425,15 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
           blockquote { color: rgba(255, 255, 255, 0.6); }
           .csv th { background: rgba(44, 44, 46, 0.94); }
           .note { color: rgba(255, 255, 255, 0.5); }
+          .diagram {
+            --mermaid-actorBorder: rgba(255, 255, 255, 0.4); --mermaid-actorLineColor: rgba(255, 255, 255, 0.25);
+            --mermaid-signalColor: #C4C4C9; --mermaid-sequenceNumberColor: #1C1C1E;
+            --mermaid-mainBkg: #1C1C1E; --mermaid-labelBoxBkgColor: #3A3A3C;
+            --mermaid-activationBkgColor: #58585C; --mermaid-activationBorderColor: #8E8E93;
+            --mermaid-noteBkgColor: #453E26; --mermaid-noteBorderColor: #7A6C3A;
+          }
+          /* Background colors written in a diagram are mostly pale, made for dark text. */
+          .diagram .rect { fill-opacity: 0.25; }
           \(tokens.dark)
         }
         """
