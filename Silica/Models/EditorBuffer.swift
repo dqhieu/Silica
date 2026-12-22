@@ -507,24 +507,30 @@ final class EditorBuffer: Identifiable {
     }
 
     /// Switches between source and preview, keeping roughly the same place in the
-    /// document.
-    func setShowingPreview(_ show: Bool) {
+    /// document. Without `keepingPlace` the editor comes back where it was: it's
+    /// about to go somewhere else.
+    func setShowingPreview(_ show: Bool, keepingPlace: Bool = true) {
         // The changes cover both the source and the preview.
         hideChanges()
         guard let format = previewFormat, let controller = textController, show != isShowingPreview else { return }
         if show {
             let preview = self.preview ?? makePreview(for: controller, format: format)
             self.preview = preview
-            preview.show(controller.textView.string, line: controller.topVisibleLine())
+            // The saved line: a file can open in its preview, its editor not shown yet.
+            preview.show(controller.textView.string, line: controller.savedTopLine)
             isShowingPreview = true
         } else if format == .html {
             // A page has no source lines to match, so the editor stays where it was.
             isShowingPreview = false
             preview?.unloadPage()
+        } else if !keepingPlace {
+            isShowingPreview = false
         } else {
             preview?.topVisibleLine { [weak self] line in
+                // Gone to once the editor is back in the card, in place of any line
+                // it still had to go to.
+                controller.restorePosition(cursor: nil, topLine: line)
                 self?.isShowingPreview = false
-                DispatchQueue.main.async { controller.scroll(toLine: line) }
             }
         }
     }

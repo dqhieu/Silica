@@ -1366,7 +1366,7 @@ final class WorkspaceModel {
     func showText(of buffer: EditorBuffer) {
         guard hostsAuxiliaryView(of: buffer, in: focusedPane) else { return }
         buffer.hideChanges()
-        if buffer.isShowingPreview { buffer.setShowingPreview(false) }
+        if buffer.isShowingPreview { buffer.setShowingPreview(false, keepingPlace: false) }
     }
 
     // MARK: File operations

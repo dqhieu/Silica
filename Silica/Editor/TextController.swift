@@ -274,6 +274,8 @@ final class TextController: NSObject, NSTextViewDelegate {
     private var pendingTopLine: Int?
     /// The top line when the view last left the screen (another tab was shown).
     private var lastTopLine: Int?
+    /// A line or a match to go to once the view is on screen.
+    private var pendingJump: (() -> Void)?
 
     /// Starts where another editor on the text is: its selection, and its lines at
     /// the top once this one is shown.
@@ -295,12 +297,24 @@ final class TextController: NSObject, NSTextViewDelegate {
 
     /// Called when the editor appears in the card.
     func didAppear() {
+        if let jump = pendingJump {
+            pendingJump = nil
+            jump()
+            return
+        }
         guard let line = pendingTopLine else { return }
         pendingTopLine = nil
         scroll(toLine: line)
     }
 
-    /// Called just before another tab's editor replaces this one.
+    /// Runs `jump`, which goes to a place in the text, once the view is on screen:
+    /// it may be about to take over from the preview. Any saved place gives way.
+    private func jumpWhenShown(_ jump: @escaping () -> Void) {
+        pendingTopLine = nil
+        if view.window == nil { pendingJump = jump } else { jump() }
+    }
+
+    /// Called just before another tab's editor, or a preview, replaces this one.
     func willDisappear() {
         lastTopLine = topVisibleLine()
     }
@@ -321,14 +335,18 @@ final class TextController: NSObject, NSTextViewDelegate {
     /// Moves the cursor to the start of the 1-based `line`.
     func goToLine(_ line: Int) {
         guard let lineNumbers else { return }
-        textView.placeCursor(at: lineNumbers.offset(ofLine: line))
-        focus()
+        jumpWhenShown { [weak self] in
+            self?.textView.placeCursor(at: lineNumbers.offset(ofLine: line))
+            self?.focus()
+        }
     }
 
     /// Selects `range` (a search match) and scrolls to it.
     func reveal(_ range: NSRange) {
-        textView.reveal(range)
-        focus()
+        jumpWhenShown { [weak self] in
+            self?.textView.reveal(range)
+            self?.focus()
+        }
     }
 
     var lineCount: Int { lineNumbers?.lineCount ?? 1 }
@@ -678,10 +696,13 @@ struct TextViewHost: NSViewRepresentable {
             editorView.frame = bounds
             editorView.autoresizingMask = [.width, .height]
             addSubview(editorView)
+            // Sized now, so that a line gone to before the next layout pass is scrolled to.
+            if window != nil { editorView.layoutSubtreeIfNeeded() }
             current = controller
             DispatchQueue.main.async { [weak self] in
                 if takesFocus { self?.focus(controller) }
-                controller.didAppear()
+                // Before then an editor that hasn't been shown has no size to scroll in.
+                if self?.window != nil { controller.didAppear() }
             }
         }
 
@@ -697,9 +718,22 @@ struct TextViewHost: NSViewRepresentable {
             }
         }
 
+        /// A preview takes the whole card, and this view with the editor out of it.
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            guard window != nil, newWindow == nil, let current, current.view.superview === self else { return }
+            current.willDisappear()
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, let controller = awaitingFocus else { return }
+            guard let window else { return }
+            // Once the view has been laid out there.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil, let current, current.view.superview === self else { return }
+                current.didAppear()
+            }
+            guard let controller = awaitingFocus else { return }
             awaitingFocus = nil
             // Only if it's still the editor this host shows.
             if controller === current, controller.view.superview === self {
