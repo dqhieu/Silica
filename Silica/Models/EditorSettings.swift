@@ -33,6 +33,7 @@ final class EditorSettings {
         static let showsLineNumbers = "editorShowsLineNumbers"
         static let showsIndentGuides = "editorShowsIndentGuides"
         static let showsMinimap = "editorShowsMinimap"
+        static let previewsMarkdown = "editorPreviewsMarkdown"
         static let showsInvisibles = "editorShowsInvisibles"
         static let showsChangesSideBySide = "changesSideBySide"
         static let fetchesAutomatically = "gitFetchesAutomatically"
@@ -120,6 +121,14 @@ final class EditorSettings {
             guard showsMinimap != oldValue else { return }
             store(showsMinimap, Key.showsMinimap, isDefault: !showsMinimap)
             NotificationCenter.default.post(name: .editorSettingsDidChange, object: self)
+        }
+    }
+
+    /// The last explicit choice of source or preview for Markdown.
+    var previewsMarkdown: Bool {
+        didSet {
+            guard previewsMarkdown != oldValue else { return }
+            store(previewsMarkdown, Key.previewsMarkdown, isDefault: !previewsMarkdown)
         }
     }
 
@@ -252,6 +261,7 @@ final class EditorSettings {
         showsLineNumbers = defaults.object(forKey: Key.showsLineNumbers) as? Bool ?? true
         showsIndentGuides = defaults.object(forKey: Key.showsIndentGuides) as? Bool ?? true
         showsMinimap = defaults.bool(forKey: Key.showsMinimap)
+        previewsMarkdown = defaults.bool(forKey: Key.previewsMarkdown)
         showsInvisibles = defaults.bool(forKey: Key.showsInvisibles)
         showsChangesSideBySide = defaults.bool(forKey: Key.showsChangesSideBySide)
         fetchesAutomatically = defaults.bool(forKey: Key.fetchesAutomatically)
