@@ -288,6 +288,7 @@ private struct EditorSettingsPane: View {
         Form {
             Section("Display") {
                 Toggle("Show line numbers", isOn: $settings.showsLineNumbers)
+                Toggle("Show code folding ribbon", isOn: $settings.showsFoldingRibbon)
                 Toggle("Show indent guides", isOn: $settings.showsIndentGuides)
                 Toggle("Show minimap", isOn: $settings.showsMinimap)
                 Toggle("Show invisible characters", isOn: $settings.showsInvisibles)

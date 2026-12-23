@@ -425,7 +425,10 @@ extension EditorTextView {
     }
 
     override func moveRight(_ sender: Any?) {
-        guard hasExtraCarets else { return super.moveRight(sender) }
+        guard hasExtraCarets else {
+            if !moveRightPastFold() { super.moveRight(sender) }
+            return
+        }
         moveCarets(collapsingTo: { NSMaxRange($0) }, to: { Self.nextCharacter($0, $1) })
     }
 
@@ -618,6 +621,9 @@ extension EditorTextView {
             }
             if index == new.primary { primary = merged.count - 1 }
         }
+
+        // As the selection does, a caret opens the fold it's put in.
+        if let folding { for caret in merged { folding.reveal(caret.range) } }
 
         let selection = merged[primary]
         caretState.primary = selection

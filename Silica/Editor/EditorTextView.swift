@@ -22,6 +22,15 @@ final class EditorTextView: NSTextView {
         didSet { if showsInvisibles != oldValue { needsDisplay = true } }
     }
 
+    /// The folds of the text, which its other editors share.
+    var folding: CodeFolding?
+    /// The block the pointer is on in the folding ribbon.
+    var pointedOutRegion: FoldingRegion? {
+        didSet { if pointedOutRegion != oldValue { needsDisplay = true } }
+    }
+    /// Opens a folded region, or folds an open one.
+    var onToggleFold: ((FoldingRegion) -> Void)?
+
     /// How the file indents, detected from the text when it opens or reloads.
     struct Indentation: Equatable {
         var usesTabs: Bool
@@ -63,8 +72,18 @@ final class EditorTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         if isCovered?(event.locationInWindow) == true {
             NSCursor.arrow.set()
+        } else if foldBadge(at: convert(event.locationInWindow, from: nil)) != nil {
+            NSCursor.pointingHand.set()
         } else {
             super.mouseMoved(with: event)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let region = foldBadge(at: convert(event.locationInWindow, from: nil)) {
+            onToggleFold?(region)
+        } else {
+            super.mouseDown(with: event)
         }
     }
 
@@ -121,6 +140,7 @@ final class EditorTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawPointedOutRegion(in: dirtyRect)
         drawExtraSelections(in: dirtyRect)
         if showsIndentGuides {
             drawIndentGuides(in: dirtyRect)
@@ -128,6 +148,7 @@ final class EditorTextView: NSTextView {
         if showsInvisibles {
             drawInvisibles(in: dirtyRect)
         }
+        drawFoldBadges(in: dirtyRect)
     }
 
     // MARK: Gutter mask

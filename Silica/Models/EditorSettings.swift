@@ -4,7 +4,7 @@ import Observation
 extension Notification.Name {
     static let editorFontSizeDidChange = Notification.Name("EditorFontSizeDidChange")
     static let editorWrapDidChange = Notification.Name("EditorWrapDidChange")
-    /// Font, tab width, line numbers, indent guides, invisibles or the minimap changed.
+    /// Font, tab width, line numbers, the folding ribbon, indent guides, invisibles or the minimap changed.
     static let editorSettingsDidChange = Notification.Name("EditorSettingsDidChange")
     static let syntaxThemeDidChange = Notification.Name("SyntaxThemeDidChange")
     static let changesLayoutDidChange = Notification.Name("ChangesLayoutDidChange")
@@ -31,6 +31,7 @@ final class EditorSettings {
         static let tabWidth = "editorTabWidth"
         static let indentsWithTabs = "editorIndentsWithTabs"
         static let showsLineNumbers = "editorShowsLineNumbers"
+        static let showsFoldingRibbon = "editorShowsFoldingRibbon"
         static let showsIndentGuides = "editorShowsIndentGuides"
         static let showsMinimap = "editorShowsMinimap"
         static let previewsMarkdown = "editorPreviewsMarkdown"
@@ -104,6 +105,16 @@ final class EditorSettings {
         didSet {
             guard showsLineNumbers != oldValue else { return }
             store(showsLineNumbers, Key.showsLineNumbers, isDefault: showsLineNumbers)
+            NotificationCenter.default.post(name: .editorSettingsDidChange, object: self)
+        }
+    }
+
+    /// A strip beside the text that shows its blocks, and folds them when clicked.
+    /// Off, nothing is folded.
+    var showsFoldingRibbon: Bool {
+        didSet {
+            guard showsFoldingRibbon != oldValue else { return }
+            store(showsFoldingRibbon, Key.showsFoldingRibbon, isDefault: showsFoldingRibbon)
             NotificationCenter.default.post(name: .editorSettingsDidChange, object: self)
         }
     }
@@ -270,6 +281,7 @@ final class EditorSettings {
         tabWidth = Self.tabWidths.contains(storedTabWidth) ? storedTabWidth : 4
         indentsWithTabs = defaults.bool(forKey: Key.indentsWithTabs)
         showsLineNumbers = defaults.object(forKey: Key.showsLineNumbers) as? Bool ?? true
+        showsFoldingRibbon = defaults.object(forKey: Key.showsFoldingRibbon) as? Bool ?? true
         showsIndentGuides = defaults.object(forKey: Key.showsIndentGuides) as? Bool ?? true
         showsMinimap = defaults.bool(forKey: Key.showsMinimap)
         previewsMarkdown = defaults.bool(forKey: Key.previewsMarkdown)

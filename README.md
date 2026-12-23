@@ -69,6 +69,10 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 - **Images, PDFs and video.** Images, PDF files and videos open in their own tabs
   instead of as binary files. Animated GIFs, PNGs and WebPs play, a password-protected
   PDF asks for its password, and each tab keeps its place in its video.
+- **Code folding.** A ribbon beside the line numbers shows how blocks nest. Point at it
+  to see a block, and click to fold it; click again, or the ••• after its first line,
+  to open it. Going to folded text, with Find for example, opens it too. Turn the
+  ribbon off in Settings › Editor.
 - **Editing tools.** Line numbers, indent guides, an optional minimap, word wrap, go to
   line, toggle comment, and moving or duplicating lines.
 - **A terminal under the editor.** ⌃`, or the button at the end of the tab bar,
