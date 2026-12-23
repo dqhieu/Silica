@@ -3,6 +3,31 @@
     <channel>
         <title>Silica</title>
         <item>
+            <title>0.11.0</title>
+            <pubDate>Wed, 23 Dec 2026 11:49:30 +0700</pubDate>
+            <link>https://github.com/dqhieu/Silica</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/dqhieu/Silica/releases</sparkle:fullReleaseNotesLink>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[### What's new
+
+- **Code folding.** A ribbon beside the line numbers shows how the blocks in a file nest. Point at it to see a block, and click to fold it. Click again, or click the ••• after its first line, to open it. Moving to folded text, with Find for example, opens it too. To hide the ribbon, turn off **Show code folding ribbon** in **Settings › Editor**.
+- **Replace in Project.** **View › Replace in Project**, or the arrow beside the search field in Find in Project, adds a Replace field. Replace one match, every match in a file, or every match in the project. Replace All asks first. Files open in tabs are changed there and left unsaved, so ⌘Z works. Other files are changed on disk, which Silica can't undo.
+- **Sequence diagrams in the Markdown preview.** A `mermaid` code block with a `sequenceDiagram` is now drawn as a diagram, in light and dark. Mermaid's other kinds of diagram still show as code.
+- **The arrow keys no longer expand every folder in the file tree.** ↑ and ↓ now pass over folders, and → and ← expand and collapse them. Files open as you reach them while the keyboard stays in the tree, all in one tab with its name in italics, until you click or edit the file to keep it. To go back to the old way, turn on **Expand folders when the arrow keys reach them in the file tree** in **Settings › General**.
+- **Markdown files open the way you last viewed them.** Switch one to its preview and the next one opens in its preview too; switch back to source and they open as source. New files and files with merge conflicts always open as source. Contributed by Noé Guenego.
+- **Go to a line in a file that isn't open yet.** Typing a name and a line in Quick Open, such as `main.swift:42`, now scrolls to that line when the file wasn't already open.
+- **Uneven CSV files no longer stall the preview.** A CSV file with a very wide header and many short rows could stall its preview. The preview now shows only as many rows as it can handle. Contributed by Noé Guenego.
+
+If you already have Silica, it will offer this update on its own, or choose **Silica › Check for Updates…**.
+
+Found a bug or have an idea? Please [open an issue](https://github.com/dqhieu/Silica/issues).
+
+]]></description>
+            <enclosure url="https://github.com/dqhieu/Silica/releases/download/v0.11.0/Silica-0.11.0.dmg" length="10807909" type="application/octet-stream" sparkle:edSignature="p515D+yzX3tiof6lDDIY/nXliHnyegIvuNgwcz6RLCBLtlswQjYTpc2H3klXoBEOc2ZsOzgYQW7VVaO+PuHRDg=="/>
+        </item>
+        <item>
             <title>0.10.0</title>
             <pubDate>Sun, 13 Dec 2026 22:56:31 +0800</pubDate>
             <link>https://github.com/dqhieu/Silica</link>
