@@ -79,7 +79,8 @@ struct FileTreeView: View {
 
             Spacer(minLength: 8)
 
-            if workspace.git.isRepository {
+            // Search leaves it out: its header has only the button that closes it.
+            if workspace.git.isRepository, workspace.sidebarMode != .search {
                 Button {
                     if workspace.sidebarMode == .changes { workspace.showExplorer() } else { workspace.showChanges() }
                 } label: {
@@ -92,8 +93,8 @@ struct FileTreeView: View {
                 .accessibilityLabel("Source Control")
             }
 
-            // One place for each mode's own button, so the buttons on either side
-            // stay under the pointer when a click on them changes the mode.
+            // One place for the explorer's and the changes' own button, so the buttons
+            // on either side stay under the pointer when a click changes the mode.
             switch workspace.sidebarMode {
             case .explorer:
                 Button {
@@ -110,14 +111,7 @@ struct FileTreeView: View {
                 }
                 .help(KeybindSettings.shared.help("Refresh", for: .refreshExplorer))
             case .search:
-                // Nothing for search, which only needs the room when there's a
-                // Source Control button to keep in place.
-                if workspace.git.isRepository {
-                    Image(systemName: "rectangle.compress.vertical")
-                        .frame(width: 26, height: 22)
-                        .hidden()
-                        .accessibilityHidden(true)
-                }
+                EmptyView()
             }
 
             Button {
