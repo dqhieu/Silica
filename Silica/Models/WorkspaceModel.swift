@@ -75,6 +75,7 @@ final class WorkspaceModel {
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored private var isRestoringSession = false
     @ObservationIgnored private var sessionSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var wikiLinkTask: Task<Void, Never>?
     /// Where the last Save As put its file, for closing a tab that was saved on the way.
     @ObservationIgnored private var savedAsURL: URL?
 
@@ -1214,6 +1215,9 @@ final class WorkspaceModel {
             self?.open(target)
             self?.reveal(target)
         }
+        buffer.openWikiLink = { [weak self, weak buffer] link in
+            if let buffer { self?.openWikiLink(link, from: buffer) }
+        }
         return buffer
     }
 
@@ -1560,6 +1564,11 @@ final class WorkspaceModel {
         if buffer.previewFormat == .markdown {
             EditorSettings.shared.markdownViewMode = mode
         }
+        switchView(of: buffer, to: mode, in: pane)
+    }
+
+    /// `setViewMode`, without taking it for the user's choice of view for other files.
+    private func switchView(of buffer: EditorBuffer, to mode: EditorBuffer.ViewMode, in pane: PaneLayout.PaneID) {
         if mode != .source {
             let wasElsewhere = buffer.isShowingPreview && !hostsAuxiliaryView(of: buffer, in: pane)
             buffer.setAuxiliaryPane(pane)
@@ -1590,6 +1599,92 @@ final class WorkspaceModel {
         guard hostsAuxiliaryView(of: buffer, in: focusedPane) else { return }
         buffer.hideChanges()
         if buffer.viewMode == .preview { buffer.setViewMode(.source, keepingPlace: false) }
+    }
+
+    // MARK: Wikilinks
+
+    /// Follows a `[[wikilink]]` clicked in a file's preview. One that leads nowhere beeps.
+    private func openWikiLink(_ link: WikiLink, from buffer: EditorBuffer) {
+        wikiLinkTask?.cancel()
+        guard !link.path.isEmpty else {
+            goToHeading(of: link, in: buffer)
+            return
+        }
+        let document = buffer.url
+        let root = rootURL
+        // Off the main actor, as it may have to look through the whole project.
+        wikiLinkTask = Task { [weak self, weak buffer] in
+            let target = await Task.detached(priority: .userInitiated) {
+                link.file(from: document, in: root)
+            }.value
+            // Not if the preview has been left in the meantime.
+            guard let self, let buffer, !Task.isCancelled,
+                  let pane = layout.panes.first(where: { self.buffer(in: $0) === buffer && self.showsPreview(buffer, in: $0) })
+            else { return }
+            guard let target else {
+                NSSound.beep()
+                return
+            }
+            if target == buffer.url {
+                goToHeading(of: link, in: buffer)
+            } else {
+                openLinkedFile(target, by: link, from: buffer, in: pane)
+            }
+        }
+    }
+
+    /// Scrolls a file's preview to the heading a link names, if it does name one.
+    private func goToHeading(of link: WikiLink, in buffer: EditorBuffer) {
+        guard let line = headingLine(of: link, in: buffer) else {
+            if link.heading != nil { NSSound.beep() }
+            return
+        }
+        buffer.preview?.scroll(toLine: line)
+    }
+
+    private func headingLine(of link: WikiLink, in buffer: EditorBuffer) -> Int? {
+        guard let heading = link.heading, let text = buffer.textController?.textView.string else { return nil }
+        return MarkdownHTMLRenderer.line(ofHeading: heading, in: text)
+    }
+
+    /// Opens the file a wikilink led to, in place of the tab the link is in or beside
+    /// it, as chosen in Settings.
+    private func openLinkedFile(_ target: URL, by link: WikiLink, from source: EditorBuffer, in pane: PaneLayout.PaneID) {
+        let settings = EditorSettings.shared
+        // As the link's own file is shown: the preview alone, or beside the text.
+        let mode = settings.opensWikiLinksInEditor ? .source : viewMode(of: source, in: pane)
+        // Gone to if it's there already, and both tabs stay.
+        let isNewTab = paneTabs[pane]?.contains(target) != true
+        activate(source.url, in: pane)
+        open(target, preferSource: true)
+        reveal(target)
+        if let buffer = buffers[target], buffer.previewFormat == .markdown {
+            showLinkedNote(buffer, as: mode, at: headingLine(of: link, in: buffer), in: focusedPane)
+        }
+        // Unsaved edits aren't asked about for following a link; their tab stays.
+        guard !settings.opensWikiLinksInNewTab, isNewTab, activeTab(in: pane) == target,
+              !source.needsSaving || panes(holding: source.url).count > 1 else { return }
+        closeTab(source.url, in: pane)
+    }
+
+    private func showLinkedNote(
+        _ buffer: EditorBuffer, as mode: EditorBuffer.ViewMode, at line: Int?, in pane: PaneLayout.PaneID
+    ) {
+        if hostsAuxiliaryView(of: buffer, in: pane) { buffer.hideChanges() }
+        // A conflict is settled in the source, where the conflict bar is.
+        guard mode != .source, !mayBeConflicted(buffer) else {
+            if hostsAuxiliaryView(of: buffer, in: pane), buffer.isShowingPreview {
+                buffer.setViewMode(.source, keepingPlace: line == nil)
+            }
+            if let line { buffer.textController?.goToLine(line) }
+            return
+        }
+        // A preview starts where the editor is.
+        let hadPreview = buffer.isShowingPreview
+        if let line, !hadPreview { buffer.textController?.restorePosition(cursor: nil, topLine: line) }
+        // One that's there already stays as it is, alone or beside the text.
+        if !showsPreview(buffer, in: pane) { switchView(of: buffer, to: mode, in: pane) }
+        if let line, hadPreview { buffer.preview?.scroll(toLine: line) }
     }
 
     // MARK: File operations

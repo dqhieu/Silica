@@ -38,6 +38,8 @@ final class EditorSettings {
         /// Up to 0.11.0, when the choice was only between source and preview.
         static let previewsMarkdown = "editorPreviewsMarkdown"
         static let stacksSideBySidePreview = "editorStacksSideBySidePreview"
+        static let opensWikiLinksInNewTab = "opensWikiLinksInNewTab"
+        static let opensWikiLinksInEditor = "opensWikiLinksInEditor"
         static let showsInvisibles = "editorShowsInvisibles"
         static let showsChangesSideBySide = "changesSideBySide"
         static let fetchesAutomatically = "gitFetchesAutomatically"
@@ -153,6 +155,22 @@ final class EditorSettings {
         didSet {
             guard stacksSideBySidePreview != oldValue else { return }
             store(stacksSideBySidePreview, Key.stacksSideBySidePreview, isDefault: !stacksSideBySidePreview)
+        }
+    }
+
+    /// A wikilink clicked in a preview opens beside the tab it's in, not in its place.
+    var opensWikiLinksInNewTab: Bool {
+        didSet {
+            guard opensWikiLinksInNewTab != oldValue else { return }
+            store(opensWikiLinksInNewTab, Key.opensWikiLinksInNewTab, isDefault: !opensWikiLinksInNewTab)
+        }
+    }
+
+    /// A wikilink clicked in a preview opens as text, not as a preview too.
+    var opensWikiLinksInEditor: Bool {
+        didSet {
+            guard opensWikiLinksInEditor != oldValue else { return }
+            store(opensWikiLinksInEditor, Key.opensWikiLinksInEditor, isDefault: !opensWikiLinksInEditor)
         }
     }
 
@@ -299,6 +317,8 @@ final class EditorSettings {
         markdownViewMode = defaults.string(forKey: Key.markdownViewMode).flatMap(EditorBuffer.ViewMode.init(rawValue:))
             ?? (defaults.bool(forKey: Key.previewsMarkdown) ? .preview : .source)
         stacksSideBySidePreview = defaults.bool(forKey: Key.stacksSideBySidePreview)
+        opensWikiLinksInNewTab = defaults.bool(forKey: Key.opensWikiLinksInNewTab)
+        opensWikiLinksInEditor = defaults.bool(forKey: Key.opensWikiLinksInEditor)
         showsInvisibles = defaults.bool(forKey: Key.showsInvisibles)
         showsChangesSideBySide = defaults.bool(forKey: Key.showsChangesSideBySide)
         fetchesAutomatically = defaults.bool(forKey: Key.fetchesAutomatically)

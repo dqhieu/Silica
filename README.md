@@ -65,6 +65,9 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   source, or beside it (⌥⇧⌘V): the two scroll together, and the preview follows as you
   type. Settings › Editor puts one above the other instead. Silica remembers your last
   choice when you open another Markdown file.
+- **Wikilinks.** Click a `[[note]]`, `[[note#Heading]]` or `[[note|text]]` in a Markdown
+  preview to go to that file, wherever it is in the project. It takes the place of the
+  tab you're in, as a preview; Settings › Editor can open a new tab or the editor instead.
 - **CSV preview.** See `.csv` and `.tsv` files as a table.
 - **HTML preview.** `.html` files render as in a browser, with their styles, images
   and scripts, and with your unsaved changes.

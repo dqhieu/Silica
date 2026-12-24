@@ -300,6 +300,15 @@ private struct EditorSettingsPane: View {
                     Text("Side by side").tag(false)
                     Text("One above the other").tag(true)
                 }
+                Picker("Open wikilinks in", selection: $settings.opensWikiLinksInNewTab) {
+                    Text("Current tab").tag(false)
+                    Text("New tab").tag(true)
+                }
+                .help("Where a [[wikilink]] clicked in a preview opens. A tab with unsaved changes is always kept.")
+                Picker("Show linked notes in", selection: $settings.opensWikiLinksInEditor) {
+                    Text("Preview").tag(false)
+                    Text("Editor").tag(true)
+                }
             }
 
             Section {

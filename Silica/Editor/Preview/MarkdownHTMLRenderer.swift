@@ -8,18 +8,46 @@ import Markdown
 /// inline formatting in headings, gives headings `id`s for `#anchor` links, colors
 /// fenced code with Silica's syntax highlighter, and tags each block with
 /// `data-line` (its 1-based source line) so the preview can scroll to, and report,
-/// a position in the source. Mermaid sequence diagrams are drawn (see `SequenceDiagram`).
+/// a position in the source. Mermaid sequence diagrams are drawn (see `SequenceDiagram`),
+/// and `[[wikilinks]]` are links (see `WikiLink`).
 nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     private(set) var result = ""
     private var usedAnchors: [String: Int] = [:]
     private var tableAlignments: [Table.ColumnAlignment?] = []
     private var inTableHead = false
     private var column = 0
+    private var isInLink = false
+    /// Lines with a `\[[`, which is there to be read, not followed. The parsed text no
+    /// longer has the backslash.
+    private var linesWithEscapedBrackets: Set<Int> = []
 
     static func render(_ markdown: String) -> String {
         var renderer = MarkdownHTMLRenderer()
+        if markdown.contains("\\[") {
+            let lines = markdown.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+            for (index, line) in lines.enumerated() where line.contains("\\[[") || line.contains("[\\[") {
+                renderer.linesWithEscapedBrackets.insert(index + 1)
+            }
+        }
         renderer.visit(Document(parsing: markdown))
         return renderer.result
+    }
+
+    /// The 1-based source line of the first heading called `title`, as far as their
+    /// anchors tell them apart.
+    static func line(ofHeading title: String, in markdown: String) -> Int? {
+        let wanted = slug(of: title)
+        func line(in markup: Markup) -> Int? {
+            for child in markup.children {
+                if let heading = child as? Heading {
+                    if slug(of: heading.plainText) == wanted { return heading.range?.lowerBound.line }
+                } else if child is BlockMarkup, let line = line(in: child) {
+                    return line
+                }
+            }
+            return nil
+        }
+        return wanted.isEmpty ? nil : line(in: Document(parsing: markdown))
     }
 
     // MARK: Blocks
@@ -146,7 +174,19 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     // MARK: Inlines
 
     mutating func visitText(_ text: Text) {
-        result += Self.escape(text.string)
+        guard !isInLink, text.string.contains("[["),
+              text.range.map({ !linesWithEscapedBrackets.contains($0.lowerBound.line) }) ?? true else {
+            result += Self.escape(text.string)
+            return
+        }
+        for piece in WikiLink.pieces(of: text.string) {
+            switch piece {
+            case .text(let string):
+                result += Self.escape(string)
+            case .link(let link):
+                result += "<a href=\"\(Self.escape(link.url?.absoluteString ?? ""))\">\(Self.escape(link.label))</a>"
+            }
+        }
     }
 
     mutating func visitEmphasis(_ emphasis: Emphasis) {
@@ -175,7 +215,9 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
         result += "<a href=\"\(Self.escape(link.destination ?? ""))\""
         if let title = link.title, !title.isEmpty { result += " title=\"\(Self.escape(title))\"" }
         result += ">"
+        isInLink = true
         descendInto(link)
+        isInLink = false
         result += "</a>"
     }
 
@@ -203,16 +245,20 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
         markup.range.map { " data-line=\"\($0.lowerBound.line)\"" } ?? ""
     }
 
-    /// GitHub-style heading anchors: lowercase, spaces to dashes, punctuation dropped,
-    /// with -1, -2… added to repeats.
+    /// GitHub-style heading anchors, with -1, -2… added to repeats.
     private mutating func anchor(for title: String) -> String {
-        let slug = String(title.lowercased().compactMap { character -> Character? in
-            if character.isLetter || character.isNumber || character == "-" || character == "_" { return character }
-            return character == " " ? "-" : nil
-        })
+        let slug = Self.slug(of: title)
         let count = usedAnchors[slug, default: 0]
         usedAnchors[slug] = count + 1
         return Self.escape(count == 0 ? slug : "\(slug)-\(count)")
+    }
+
+    /// Lowercase, spaces to dashes, punctuation dropped.
+    private static func slug(of title: String) -> String {
+        String(title.lowercased().compactMap { character -> Character? in
+            if character.isLetter || character.isNumber || character == "-" || character == "_" { return character }
+            return character == " " ? "-" : nil
+        })
     }
 
     static func escape(_ text: String) -> String {

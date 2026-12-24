@@ -23,6 +23,8 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
 
     /// Opens another file in the project (a link to it was clicked).
     var onOpenFile: ((URL) -> Void)?
+    /// Follows a `[[wikilink]]` that was clicked.
+    var onOpenWikiLink: ((WikiLink) -> Void)?
     /// A character was typed; switch to the source and insert it.
     var onType: ((String) -> Void)?
     /// Keeps the editor beside the preview at the same place, while there is one.
@@ -149,6 +151,15 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
     /// Scrolls to where the editor beside the preview is, a file of `lineCount` lines.
     func scroll(toSyncPosition position: Double, lineCount: Int, completion: @escaping () -> Void) {
         webView.evaluateJavaScript("silica.sync(\(position), \(PreviewScrollSync.end(lineCount: lineCount)))", in: nil, in: .defaultClient) { _ in completion() }
+    }
+
+    /// Scrolls to the block nearest `line`, and the editor beside the preview with it.
+    func scroll(toLine line: Int) {
+        guard isPageLoaded else {
+            pendingLine = line
+            return
+        }
+        webView.evaluateJavaScript("silica.goToLine(\(line))", in: nil, in: .defaultClient) { _ in }
     }
 
     /// Hands the page's scroll messages on. The web view keeps its message handlers
@@ -329,7 +340,10 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
             return
         }
 
-        if url.scheme == Self.scheme {
+        if url.scheme == WikiLink.scheme {
+            guard navigationAction.navigationType == .linkActivated, let link = WikiLink(url: url) else { return }
+            onOpenWikiLink?(link)
+        } else if url.scheme == Self.scheme {
             let path = url.path(percentEncoded: false)
             if let fragment = url.fragment, path == baseURL.path(percentEncoded: false) || path == fileURL.path(percentEncoded: false) {
                 // An #anchor in this document.
@@ -578,7 +592,12 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
       didScroll() {
         if (Math.abs(window.scrollY - this.settled) < 2) return;
         this.settle();
-        window.webkit.messageHandlers.silicaScroll?.postMessage(this.place());
+        this.report();
+      },
+      report() { window.webkit.messageHandlers.silicaScroll?.postMessage(this.place()); },
+      goToLine(line) {
+        this.scrollToLine(line);
+        this.report();
       },
 
       // Puts in the blocks that differ, and leaves the ones before and after them.

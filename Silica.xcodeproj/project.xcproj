@@ -43,6 +43,7 @@
             "Editor/FoldingRegion.swift",
             "Editor/Preview/CSVTable.swift",
             "Editor/Preview/SequenceDiagram.swift",
+            "Editor/Preview/WikiLink.swift",
             "Editor/Syntax/SyntaxColoring.swift",
             "Editor/Syntax/SyntaxGrammar.swift",
             "Editor/Syntax/SyntaxLanguage.swift",

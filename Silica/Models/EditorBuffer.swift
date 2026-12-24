@@ -94,6 +94,8 @@ final class EditorBuffer: Identifiable {
     @ObservationIgnored private(set) var changesPreview: GitDiffPreview?
     /// Opens a project file a preview link points to.
     @ObservationIgnored var openFile: ((URL) -> Void)?
+    /// Follows a `[[wikilink]]` clicked in the preview.
+    @ObservationIgnored var openWikiLink: ((WikiLink) -> Void)?
     /// The project folder, which an HTML preview may load files from.
     @ObservationIgnored var projectURL: URL?
 
@@ -565,6 +567,7 @@ final class EditorBuffer: Identifiable {
         let readAccessURL = projectURL.flatMap { url.standardizedFileURL.path.hasPrefix($0.standardizedFileURL.path + "/") ? $0 : nil }
         let preview = DocumentPreview(fileURL: url, format: format, readAccessURL: readAccessURL)
         preview.onOpenFile = { [weak self] url in self?.openFile?(url) }
+        preview.onOpenWikiLink = { [weak self] link in self?.openWikiLink?(link) }
         preview.onType = { [weak self] characters in
             guard let self else { return }
             if self.viewMode == .sideBySide {
