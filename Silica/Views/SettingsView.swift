@@ -295,6 +295,13 @@ private struct EditorSettingsPane: View {
                 Toggle("Wrap long lines", isOn: $settings.wrapsLines)
             }
 
+            Section("Markdown") {
+                Picker("Show editor and preview", selection: $settings.stacksSideBySidePreview) {
+                    Text("Side by side").tag(false)
+                    Text("One above the other").tag(true)
+                }
+            }
+
             Section {
                 Picker("Tab width", selection: $settings.tabWidth) {
                     ForEach(EditorSettings.tabWidths, id: \.self) { width in

@@ -1002,33 +1002,41 @@ private struct BufferView: View {
     private var content: some View {
         switch buffer.content {
         case .text(let first):
-            if workspace.showsPreview(buffer, in: pane), let preview = buffer.preview {
+            let mode = workspace.viewMode(of: buffer, in: pane)
+            if mode == .preview, let preview = buffer.preview {
                 PreviewHost(preview: preview, takesFocus: takesFocus, isCurrent: isAuxiliaryHost)
             } else {
                 // The pane's own editor on the text, which other panes may show too.
                 let controller = buffer.editor(in: pane) ?? first
-                // The status bar floats over the text's bottom corner rather than
-                // taking a strip of the card, left of the minimap when it's shown.
-                VStack(spacing: 0) {
-                    if buffer.isChangedOnDisk {
-                        DiskChangeBar(buffer: buffer)
-                    }
-                    if workspace.isConflicted(buffer) {
-                        ConflictBar(buffer: buffer, workspace: workspace)
-                    }
-                    TextViewHost(
-                        controller: controller, takesFocus: takesFocus, isCurrent: isCurrent,
-                        arrowCursorRect: isFocused ? statusBarFrame : .zero
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        if isFocused {
-                            StatusBar(buffer: buffer, workspace: workspace)
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: Self.editorSpace) } action: { statusBarFrame = $0 }
-                                .padding(4)
-                                .padding(.trailing, EditorSettings.shared.showsMinimap ? MinimapView.width : 0)
+                let preview = mode == .sideBySide ? buffer.preview : nil
+                SideBySideLayout(isSplit: preview != nil) {
+                    // The status bar floats over the text's bottom corner rather than
+                    // taking a strip of the card, left of the minimap when it's shown.
+                    VStack(spacing: 0) {
+                        if buffer.isChangedOnDisk {
+                            DiskChangeBar(buffer: buffer)
                         }
+                        if workspace.isConflicted(buffer) {
+                            ConflictBar(buffer: buffer, workspace: workspace)
+                        }
+                        TextViewHost(
+                            controller: controller, takesFocus: takesFocus, isCurrent: isCurrent,
+                            arrowCursorRect: isFocused ? statusBarFrame : .zero
+                        )
+                        .overlay(alignment: .bottomTrailing) {
+                            if isFocused {
+                                StatusBar(buffer: buffer, workspace: workspace)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: Self.editorSpace) } action: { statusBarFrame = $0 }
+                                    .padding(4)
+                                    .padding(.trailing, EditorSettings.shared.showsMinimap ? MinimapView.width : 0)
+                            }
+                        }
+                        .coordinateSpace(Self.editorSpace)
                     }
-                    .coordinateSpace(Self.editorSpace)
+                } preview: {
+                    if let preview {
+                        SyncedPreview(preview: preview, controller: controller, isCurrent: isAuxiliaryHost)
+                    }
                 }
             }
         case .image(let file):
@@ -1292,8 +1300,9 @@ private struct StatusBar: View {
 
 // MARK: - Preview
 
-/// Source / Preview switch for Markdown, CSV and HTML tabs, in the quiet icon style of the
-/// other title bar buttons; the current mode is drawn in the primary color on a soft fill.
+/// Source / Preview switch for Markdown, CSV and HTML tabs, with both together as a
+/// third choice for Markdown, in the quiet icon style of the other title bar buttons;
+/// the current mode is drawn in the primary color on a soft fill.
 private struct PreviewModeToggle: View {
     let buffer: EditorBuffer
     let format: PreviewFormat
@@ -1301,20 +1310,26 @@ private struct PreviewModeToggle: View {
     let pane: PaneLayout.PaneID
 
     var body: some View {
-        // What this pane shows: the preview may be in another pane with the file open.
-        let isShowingPreview = workspace.showsPreview(buffer, in: pane)
         HStack(spacing: 2) {
-            option("doc.plaintext", help: KeybindSettings.shared.help("Show \(format.sourceName)", for: .togglePreview), isOn: !isShowingPreview) {
-                workspace.setShowingPreview(false, of: buffer, in: pane)
-            }
-            option("eye", help: KeybindSettings.shared.help("Show Preview", for: .togglePreview), isOn: isShowingPreview) {
-                workspace.setShowingPreview(true, of: buffer, in: pane)
+            option(.source, "doc.plaintext", "Show \(format.sourceName)", .togglePreview)
+            option(.preview, "eye", "Show Preview", .togglePreview)
+            if format.allowsSideBySide {
+                option(
+                    .sideBySide, EditorSettings.shared.stacksSideBySidePreview ? "rectangle.split.1x2" : "rectangle.split.2x1",
+                    "Show \(format.sourceName) and Preview", .toggleSideBySidePreview
+                )
             }
         }
     }
 
-    private func option(_ symbol: String, help: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func option(
+        _ mode: EditorBuffer.ViewMode, _ symbol: String, _ title: String, _ command: ConfigKeyCommand
+    ) -> some View {
+        // What this pane shows: the preview may be in another pane with the file open.
+        let isOn = workspace.viewMode(of: buffer, in: pane) == mode
+        return Button {
+            workspace.setViewMode(mode, of: buffer, in: pane)
+        } label: {
             Image(systemName: symbol)
                 .frame(width: 26, height: 22)
                 .contentShape(.rect)
@@ -1327,7 +1342,98 @@ private struct PreviewModeToggle: View {
                     .fill(.primary.opacity(0.08))
             }
         }
-        .help(help)
+        .help(KeybindSettings.shared.help(title, for: command))
+        .accessibilityLabel(title)
+    }
+}
+
+/// A file's text with its preview to the right of it or under it, as chosen in
+/// Settings, and a line between them that resizes the two. Without a preview the text
+/// has all the room, in the same view, so it isn't taken out of the window and put back.
+private struct SideBySideLayout<Editor: View, Preview: View>: View {
+    let isSplit: Bool
+    @ViewBuilder let editor: Editor
+    @ViewBuilder let preview: Preview
+
+    /// The editor's share of the room.
+    @AppStorage("sideBySideEditorFraction") private var fraction = 0.5
+    @State private var dragStartFraction: Double?
+
+    private static var fractionRange: ClosedRange<Double> { 0.2...0.8 }
+    /// The strip between the two that resizes them, with the line down its middle.
+    private static var dividerWidth: CGFloat { 9 }
+
+    var body: some View {
+        let isStacked = EditorSettings.shared.stacksSideBySidePreview
+        GeometryReader { proxy in
+            let size = proxy.size
+            let span = max((isStacked ? size.height : size.width) - Self.dividerWidth, 0)
+            let share = min(max(fraction, Self.fractionRange.lowerBound), Self.fractionRange.upperBound)
+            let length = (span * share).rounded()
+            ZStack(alignment: .topLeading) {
+                editor
+                    .frame(
+                        width: isSplit && !isStacked ? length : size.width,
+                        height: isSplit && isStacked ? length : size.height
+                    )
+                    // The line numbers are drawn past the editor's lower edge.
+                    .clipped()
+                if isSplit {
+                    divider(isStacked: isStacked, span: span, share: share)
+                        .offset(x: isStacked ? 0 : length, y: isStacked ? length : 0)
+                    preview
+                        .frame(
+                            width: isStacked ? size.width : span - length,
+                            height: isStacked ? span - length : size.height
+                        )
+                        .offset(
+                            x: isStacked ? 0 : length + Self.dividerWidth,
+                            y: isStacked ? length + Self.dividerWidth : 0
+                        )
+                }
+            }
+        }
+    }
+
+    /// A double click evens the two out, as between panes.
+    private func divider(isStacked: Bool, span: CGFloat, share: Double) -> some View {
+        Rectangle()
+            .fill(.separator)
+            .frame(width: isStacked ? nil : 1, height: isStacked ? 1 : nil)
+            .frame(maxWidth: isStacked ? .infinity : nil, maxHeight: isStacked ? nil : .infinity)
+            .frame(width: isStacked ? nil : Self.dividerWidth, height: isStacked ? Self.dividerWidth : nil)
+            .contentShape(.rect)
+            .pointerStyle(.frameResize(position: isStacked ? .top : .trailing))
+            .onTapGesture(count: 2) { fraction = 0.5 }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartFraction ?? share
+                        dragStartFraction = start
+                        guard span > 0 else { return }
+                        let travel = isStacked ? value.translation.height : value.translation.width
+                        fraction = min(max(start + Double(travel / span), Self.fractionRange.lowerBound), Self.fractionRange.upperBound)
+                    }
+                    .onEnded { _ in dragStartFraction = nil }
+            )
+    }
+}
+
+/// The preview beside the text it's of, the two scrolling together. The keyboard
+/// stays with the text.
+private struct SyncedPreview: View {
+    let preview: DocumentPreview
+    let controller: TextController
+    let isCurrent: () -> Bool
+
+    @State private var scrollSync = PreviewScrollSync()
+
+    var body: some View {
+        PreviewHost(preview: preview, takesFocus: false, isCurrent: isCurrent)
+            .onChange(of: [ObjectIdentifier(preview), ObjectIdentifier(controller)], initial: true) {
+                scrollSync.connect(controller, to: preview)
+            }
+            .onDisappear { scrollSync.disconnect() }
     }
 }
 

@@ -34,7 +34,10 @@ final class EditorSettings {
         static let showsFoldingRibbon = "editorShowsFoldingRibbon"
         static let showsIndentGuides = "editorShowsIndentGuides"
         static let showsMinimap = "editorShowsMinimap"
+        static let markdownViewMode = "editorMarkdownViewMode"
+        /// Up to 0.11.0, when the choice was only between source and preview.
         static let previewsMarkdown = "editorPreviewsMarkdown"
+        static let stacksSideBySidePreview = "editorStacksSideBySidePreview"
         static let showsInvisibles = "editorShowsInvisibles"
         static let showsChangesSideBySide = "changesSideBySide"
         static let fetchesAutomatically = "gitFetchesAutomatically"
@@ -136,11 +139,20 @@ final class EditorSettings {
         }
     }
 
-    /// The last explicit choice of source or preview for Markdown.
-    var previewsMarkdown: Bool {
+    /// The last explicit choice of source, preview or both for Markdown.
+    var markdownViewMode: EditorBuffer.ViewMode {
         didSet {
-            guard previewsMarkdown != oldValue else { return }
-            store(previewsMarkdown, Key.previewsMarkdown, isDefault: !previewsMarkdown)
+            guard markdownViewMode != oldValue else { return }
+            store(markdownViewMode.rawValue, Key.markdownViewMode, isDefault: markdownViewMode == .source)
+            UserDefaults.standard.removeObject(forKey: Key.previewsMarkdown)
+        }
+    }
+
+    /// The preview shown along with the editor goes under it, not to its right.
+    var stacksSideBySidePreview: Bool {
+        didSet {
+            guard stacksSideBySidePreview != oldValue else { return }
+            store(stacksSideBySidePreview, Key.stacksSideBySidePreview, isDefault: !stacksSideBySidePreview)
         }
     }
 
@@ -284,7 +296,9 @@ final class EditorSettings {
         showsFoldingRibbon = defaults.object(forKey: Key.showsFoldingRibbon) as? Bool ?? true
         showsIndentGuides = defaults.object(forKey: Key.showsIndentGuides) as? Bool ?? true
         showsMinimap = defaults.bool(forKey: Key.showsMinimap)
-        previewsMarkdown = defaults.bool(forKey: Key.previewsMarkdown)
+        markdownViewMode = defaults.string(forKey: Key.markdownViewMode).flatMap(EditorBuffer.ViewMode.init(rawValue:))
+            ?? (defaults.bool(forKey: Key.previewsMarkdown) ? .preview : .source)
+        stacksSideBySidePreview = defaults.bool(forKey: Key.stacksSideBySidePreview)
         showsInvisibles = defaults.bool(forKey: Key.showsInvisibles)
         showsChangesSideBySide = defaults.bool(forKey: Key.showsChangesSideBySide)
         fetchesAutomatically = defaults.bool(forKey: Key.fetchesAutomatically)

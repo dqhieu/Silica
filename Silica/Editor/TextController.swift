@@ -515,6 +515,128 @@ final class TextController: NSObject, NSTextViewDelegate {
         setScrollY(midY - scrollView.contentView.bounds.height / 2)
     }
 
+    // MARK: Scrolling with the preview
+
+    /// How far the editor is scrolled, as a place in the text that the preview beside
+    /// it can go to: see `PreviewScrollSync`. `nil` when all of the text fits.
+    var syncPosition: Double? {
+        guard maxScrollY > 0 else { return nil }
+        let height = scrollView.contentView.bounds.height
+        let end = Double(PreviewScrollSync.end(lineCount: lineCount))
+        // The place that is as far down the view as it is down the text.
+        var low = 0.0, high = 1.0
+        for _ in 0..<16 {
+            let middle = (low + high) / 2
+            if position(atY: scrollY + height * middle) / end > middle { low = middle } else { high = middle }
+        }
+        return position(atY: scrollY + height * high)
+    }
+
+    /// Scrolls to a `syncPosition` the preview has gone to.
+    func scroll(toSyncPosition position: Double) {
+        scrollUntilSettled { [self] in
+            y(atPosition: position) - scrollView.contentView.bounds.height * position / Double(PreviewScrollSync.end(lineCount: lineCount))
+        }
+    }
+
+    /// Scrolls to the height `target` gives. Text that hasn't been laid out has an
+    /// estimated height, and so has all that's under it: showing it there moves the
+    /// lines, and the view takes its new height only later. So it takes a few tries.
+    private func scrollUntilSettled(_ target: () -> CGFloat) {
+        for _ in 0..<4 {
+            if target() > maxScrollY - 1 { textView.sizeToFit() }
+            setScrollY(target())
+            if abs(min(max(target(), 0), maxScrollY) - scrollY) < 1 { return }
+        }
+    }
+
+    /// The place at the top of the view. Unlike the scroll position, it's still the same
+    /// text once the lines have wrapped to another width.
+    var topPlace: Double {
+        // The editor may be on its way to a line, as when it joins the preview.
+        pendingTopLine.map(Double.init) ?? position(atY: scrollY)
+    }
+
+    func scroll(toTopPlace place: Double) {
+        scrollUntilSettled { y(atPosition: place) }
+    }
+
+    private var resizeObserver: (any NSObjectProtocol)?
+
+    /// Keeps the text at the top of the view there through the change of size that's
+    /// about to come, as the preview takes its place beside the editor or leaves it.
+    func holdPlaceThroughResize() {
+        guard view.window != nil else { return }
+        let place = topPlace
+        let clipView = scrollView.contentView
+        clipView.postsFrameChangedNotifications = true
+        resizeObserver.map(NotificationCenter.default.removeObserver)
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: clipView, queue: nil
+        ) { [weak self] _ in
+            // Once the text has been laid out again for the new width.
+            DispatchQueue.main.async { self?.scroll(toTopPlace: place) }
+        }
+        resizeObserver = observer
+        // The size comes in several steps, and the lines settle after the last.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            NotificationCenter.default.removeObserver(observer)
+            guard let self, resizeObserver === observer else { return }
+            resizeObserver = nil
+            if view.window != nil { scroll(toTopPlace: place) }
+        }
+    }
+
+    /// The place at a height in the text view: a line and how far through it.
+    private func position(atY y: CGFloat) -> Double {
+        let top = textView.textContainerOrigin.y
+        if y < top { return Double(max(y, 0) / top) }
+        guard let layoutManager = textView.textLayoutManager,
+              let contentManager = layoutManager.textContentManager else { return 0 }
+        let last = lastLineMinY
+        if y >= last {
+            let rest = textView.frame.height - last
+            return Double(lineCount) + (rest > 0 ? 2 * Double(min((y - last) / rest, 1)) : 0)
+        }
+        guard let fragment = layoutManager.textLayoutFragment(for: CGPoint(x: 0, y: y - top)) else { return Double(lineCount) }
+        // A layout fragment is one paragraph, so one logical line however it wraps.
+        let line = lineNumber(at: contentManager.offset(from: layoutManager.documentRange.location, to: fragment.rangeInElement.location))
+        let frame = fragment.layoutFragmentFrame.offsetBy(dx: 0, dy: top)
+        return Double(line) + (frame.height > 0 ? Double(min((y - frame.minY) / frame.height, 1)) : 0)
+    }
+
+    /// The reverse, laying out the text down to there.
+    private func y(atPosition position: Double) -> CGFloat {
+        let top = textView.textContainerOrigin.y
+        if position < 1 { return top * max(position, 0) }
+        guard let layoutManager = textView.textLayoutManager,
+              let contentManager = layoutManager.textContentManager else { return 0 }
+        let start = layoutManager.documentRange.location
+        let line = min(Int(position), lineCount)
+        guard let location = contentManager.location(start, offsetBy: shared.folding.visibleOffset(for: offset(ofLine: line))),
+              let range = NSTextRange(location: start, end: location) else { return 0 }
+        layoutManager.ensureLayout(for: range)
+        if line == lineCount {
+            let last = lastLineMinY
+            return last + (textView.frame.height - last) * min((position - Double(line)) / 2, 1)
+        }
+        guard let frame = layoutManager.textLayoutFragment(for: location)?.layoutFragmentFrame else { return 0 }
+        return top + frame.minY + frame.height * (position - Double(line))
+    }
+
+    /// Where the last line starts. It counts for the margin under it too, up to
+    /// `PreviewScrollSync.end(lineCount:)`, as the last block of the preview does.
+    private var lastLineMinY: CGFloat {
+        guard let layoutManager = textView.textLayoutManager,
+              let contentManager = layoutManager.textContentManager else { return 0 }
+        let offset = shared.folding.visibleOffset(for: offset(ofLine: lineCount))
+        let location = contentManager.location(layoutManager.documentRange.location, offsetBy: offset)
+        // The empty line after a last line break has no fragment of its own.
+        let minY = location.flatMap { layoutManager.textLayoutFragment(for: $0) }?.layoutFragmentFrame.minY
+            ?? layoutManager.usageBoundsForTextContainer.maxY
+        return minY + textView.textContainerOrigin.y
+    }
+
     private func focus() {
         textView.window?.makeFirstResponder(textView)
     }

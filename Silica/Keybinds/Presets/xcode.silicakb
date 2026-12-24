@@ -126,6 +126,12 @@
             "mods": ["opt", "cmd"]
         },
         {
+            "id": "toggle_side_by_side_preview",
+            "title": "Toggle Editor and Preview Side by Side",
+            "key": "v",
+            "mods": ["opt", "shift", "cmd"]
+        },
+        {
             "id": "toggle_sidebar",
             "title": "Toggle Sidebar",
             "key": "0",

@@ -173,6 +173,17 @@ struct AppCommands: Commands {
             .keybindShortcut(for: .togglePreview, keybinds)
             .disabled(workspace?.activeBuffer?.previewFormat == nil)
 
+            // Likewise.
+            Toggle("Editor and Preview Side by Side", isOn: Binding(
+                get: {
+                    guard let workspace, let buffer = workspace.activeBuffer else { return false }
+                    return workspace.viewMode(of: buffer, in: workspace.focusedPane) == .sideBySide
+                },
+                set: { _ in workspace?.toggleSideBySidePreview() }
+            ))
+            .keybindShortcut(for: .toggleSideBySidePreview, keybinds)
+            .disabled(workspace?.activeBuffer?.previewFormat?.allowsSideBySide != true)
+
             // In the focused pane: another pane with the file open may be showing them.
             let showsChanges = workspace.flatMap { workspace in
                 workspace.activeBuffer.map { workspace.showsChanges($0, in: workspace.focusedPane) }

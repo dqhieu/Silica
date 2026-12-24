@@ -1187,10 +1187,11 @@ final class WorkspaceModel {
             guard let buffer = buffer(in: pane), buffer.awaitsPreferredView else { continue }
             buffer.awaitsPreferredView = false
             // A conflict is settled in the source, where the conflict bar is.
-            guard buffer.previewFormat == .markdown, EditorSettings.shared.previewsMarkdown,
+            let mode = EditorSettings.shared.markdownViewMode
+            guard buffer.previewFormat == .markdown, mode != .source,
                   !mayBeConflicted(buffer) else { continue }
             buffer.setAuxiliaryPane(pane)
-            buffer.setShowingPreview(true)
+            buffer.setViewMode(mode)
         }
     }
 
@@ -1510,7 +1511,8 @@ final class WorkspaceModel {
                 changes.focus()
                 return
             }
-            if showsPreview(buffer, in: focusedPane) {
+            // Beside the preview, the keyboard is the text's.
+            if viewMode(of: buffer, in: focusedPane) == .preview {
                 if let preview = buffer.preview, preview.webView.window === window {
                     window.makeFirstResponder(preview.webView)
                     return
@@ -1539,42 +1541,55 @@ final class WorkspaceModel {
         return holders.first == pane
     }
 
+    /// Whether a pane shows a file's text, its preview, or the two together.
+    func viewMode(of buffer: EditorBuffer, in pane: PaneLayout.PaneID) -> EditorBuffer.ViewMode {
+        hostsAuxiliaryView(of: buffer, in: pane) ? buffer.viewMode : .source
+    }
+
     func showsPreview(_ buffer: EditorBuffer, in pane: PaneLayout.PaneID) -> Bool {
-        buffer.isShowingPreview && hostsAuxiliaryView(of: buffer, in: pane)
+        viewMode(of: buffer, in: pane) != .source
     }
 
     func showsChanges(_ buffer: EditorBuffer, in pane: PaneLayout.PaneID) -> Bool {
         buffer.isShowingChanges && hostsAuxiliaryView(of: buffer, in: pane)
     }
 
-    /// Switches a pane between a file's source and its preview. A preview that's
-    /// showing in another pane comes over to this one.
-    func setShowingPreview(_ show: Bool, of buffer: EditorBuffer, in pane: PaneLayout.PaneID) {
+    /// Switches a pane between a file's source, its preview and both. A preview
+    /// that's showing in another pane comes over to this one.
+    func setViewMode(_ mode: EditorBuffer.ViewMode, of buffer: EditorBuffer, in pane: PaneLayout.PaneID) {
         if buffer.previewFormat == .markdown {
-            EditorSettings.shared.previewsMarkdown = show
+            EditorSettings.shared.markdownViewMode = mode
         }
-        if show {
+        if mode != .source {
             let wasElsewhere = buffer.isShowingPreview && !hostsAuxiliaryView(of: buffer, in: pane)
             buffer.setAuxiliaryPane(pane)
-            // The changes cover the preview.
-            if wasElsewhere { buffer.hideChanges() } else { buffer.setShowingPreview(true) }
+            // This pane has been showing the text, which stays where it is.
+            buffer.setViewMode(mode, keepingPlace: !wasElsewhere)
         } else if hostsAuxiliaryView(of: buffer, in: pane) {
-            buffer.setShowingPreview(false)
+            buffer.setViewMode(.source)
         }
     }
 
     /// Show Preview / Show Markdown, for the focused pane's tab.
     func togglePreview() {
         guard let buffer = activeBuffer, buffer.previewFormat != nil else { return }
-        setShowingPreview(!showsPreview(buffer, in: focusedPane), of: buffer, in: focusedPane)
+        setViewMode(showsPreview(buffer, in: focusedPane) ? .source : .preview, of: buffer, in: focusedPane)
+    }
+
+    /// Editor and Preview Side by Side, for the focused pane's tab. Turned off, it
+    /// leaves the text.
+    func toggleSideBySidePreview() {
+        guard let buffer = activeBuffer, buffer.previewFormat?.allowsSideBySide == true else { return }
+        let isSideBySide = viewMode(of: buffer, in: focusedPane) == .sideBySide && !showsChanges(buffer, in: focusedPane)
+        setViewMode(isSideBySide ? .source : .sideBySide, of: buffer, in: focusedPane)
     }
 
     /// Makes the focused pane show a file's text, if it's showing the file's
-    /// preview or changes: a line or a match is about to be gone to.
+    /// preview or changes in its place: a line or a match is about to be gone to.
     func showText(of buffer: EditorBuffer) {
         guard hostsAuxiliaryView(of: buffer, in: focusedPane) else { return }
         buffer.hideChanges()
-        if buffer.isShowingPreview { buffer.setShowingPreview(false, keepingPlace: false) }
+        if buffer.viewMode == .preview { buffer.setViewMode(.source, keepingPlace: false) }
     }
 
     // MARK: File operations

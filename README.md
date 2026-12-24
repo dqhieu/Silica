@@ -61,8 +61,10 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 - **Your fonts.** Choose the editor's font and size, and set the sidebar's text size
   on its own, in Settings › Fonts & Colors.
 - **Markdown preview**, with highlighted code blocks, and with Mermaid sequence diagrams
-  (`sequenceDiagram` in a `mermaid` code block) drawn as diagrams. Silica remembers your
-  last choice of source or preview when you open another Markdown file.
+  (`sequenceDiagram` in a `mermaid` code block) drawn as diagrams. Show it in place of the
+  source, or beside it (⌥⇧⌘V): the two scroll together, and the preview follows as you
+  type. Settings › Editor puts one above the other instead. Silica remembers your last
+  choice when you open another Markdown file.
 - **CSV preview.** See `.csv` and `.tsv` files as a table.
 - **HTML preview.** `.html` files render as in a browser, with their styles, images
   and scripts, and with your unsaved changes.
@@ -102,6 +104,7 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 | ⌥⌘J | Filter files in the tree |
 | ⌘L | Go to Line |
 | ⇧⌘V | Toggle Markdown, CSV or HTML preview |
+| ⌥⇧⌘V | Show a Markdown file and its preview side by side |
 | ⌃⌘S | Show or hide the sidebar |
 | ⌃` | Show the terminal, or hide it from there |
 | ⌃⇧` | New terminal |

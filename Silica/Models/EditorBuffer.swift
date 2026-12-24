@@ -64,7 +64,14 @@ final class EditorBuffer: Identifiable {
     /// Markdown, CSV and HTML files can switch between their source and a rendered preview;
     /// `nil` for every other kind of file.
     private(set) var previewFormat: PreviewFormat?
-    private(set) var isShowingPreview = false
+    /// What a file with a preview shows: its text, the preview, or the two together.
+    enum ViewMode: String {
+        case source, preview, sideBySide
+    }
+
+    private(set) var viewMode = ViewMode.source
+    /// The preview is in view, alone or with the text.
+    var isShowingPreview: Bool { viewMode != .source }
     /// No pane has shown the file yet; when one does, it's in the view last chosen
     /// for its format.
     @ObservationIgnored var awaitsPreferredView = false
@@ -188,7 +195,7 @@ final class EditorBuffer: Identifiable {
             // close with it, rather than turn up in a pane that was showing the text.
             if !panes.isEmpty {
                 hideChanges()
-                if isShowingPreview { isShowingPreview = false }
+                if isShowingPreview { viewMode = .source }
             }
         }
         // With every tab closed there's nothing left to refresh.
@@ -207,10 +214,21 @@ final class EditorBuffer: Identifiable {
     private func schedulePreviewRefresh() {
         guard isShowingPreview, preview != nil else { return }
         previewRefresh?.cancel()
+        // Sooner right beside the text, where the preview is watched while typing.
+        let delay = viewMode == .sideBySide ? 150 : 400
         previewRefresh = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, let self, self.isShowingPreview,
-                  let preview = self.preview, let controller = self.textController else { return }
+            try? await Task.sleep(for: .milliseconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.refreshPreview()
+        }
+    }
+
+    /// Shows the text as it is now in the preview, at the same place.
+    private func refreshPreview() {
+        guard isShowingPreview, let preview, let controller = textController else { return }
+        if viewMode == .sideBySide {
+            preview.update(controller.textView.string)
+        } else {
             preview.topVisibleLine { line in
                 preview.show(controller.textView.string, line: line)
             }
@@ -485,7 +503,7 @@ final class EditorBuffer: Identifiable {
         previewFormat = newFormat
         // The preview resolves images relative to the old place, and renders the old
         // format; make a new one when needed.
-        isShowingPreview = isShowingPreview && newFormat != nil
+        if newFormat == nil || viewMode == .sideBySide && newFormat?.allowsSideBySide != true { viewMode = .source }
         preview = nil
         if isShowingPreview, let newFormat, let controller = textController {
             let preview = makePreview(for: controller, format: newFormat)
@@ -506,35 +524,38 @@ final class EditorBuffer: Identifiable {
 
     // MARK: Preview
 
-    func togglePreview() {
-        setShowingPreview(!isShowingPreview)
-    }
-
-    /// Switches between source and preview, keeping roughly the same place in the
+    /// Switches between source, preview and both, keeping roughly the same place in the
     /// document. Without `keepingPlace` the editor comes back where it was: it's
     /// about to go somewhere else.
-    func setShowingPreview(_ show: Bool, keepingPlace: Bool = true) {
+    func setViewMode(_ mode: ViewMode, keepingPlace: Bool = true) {
         // The changes cover both the source and the preview.
         hideChanges()
-        guard let format = previewFormat, let controller = textController, show != isShowingPreview else { return }
-        if show {
+        guard let format = previewFormat, let controller = textController, mode != viewMode,
+              mode != .sideBySide || format.allowsSideBySide else { return }
+        // The editor gives the preview room or gets it back.
+        if viewMode != .preview, mode != .preview { controller.holdPlaceThroughResize() }
+        switch (viewMode, mode) {
+        case (.source, _):
             let preview = self.preview ?? makePreview(for: controller, format: format)
             self.preview = preview
             // The saved line: a file can open in its preview, its editor not shown yet.
             preview.show(controller.textView.string, line: controller.savedTopLine)
-            isShowingPreview = true
-        } else if format == .html {
+            viewMode = mode
+        case (.sideBySide, _):
+            // Both are at the same place already.
+            viewMode = mode
+        case (.preview, _) where format == .html:
             // A page has no source lines to match, so the editor stays where it was.
-            isShowingPreview = false
+            viewMode = mode
             preview?.unloadPage()
-        } else if !keepingPlace {
-            isShowingPreview = false
-        } else {
+        case (.preview, _) where !keepingPlace:
+            viewMode = mode
+        case (.preview, _):
             preview?.topVisibleLine { [weak self] line in
                 // Gone to once the editor is back in the card, in place of any line
                 // it still had to go to.
                 controller.restorePosition(cursor: nil, topLine: line)
-                self?.isShowingPreview = false
+                self?.viewMode = mode
             }
         }
     }
@@ -546,7 +567,14 @@ final class EditorBuffer: Identifiable {
         preview.onOpenFile = { [weak self] url in self?.openFile?(url) }
         preview.onType = { [weak self] characters in
             guard let self else { return }
-            self.isShowingPreview = false
+            if self.viewMode == .sideBySide {
+                // The editor is there already, and only needs the keyboard.
+                guard let textView = self.textController?.textView else { return }
+                textView.window?.makeFirstResponder(textView)
+                textView.insertText(characters, replacementRange: textView.selectedRange())
+                return
+            }
+            self.viewMode = .source
             // Once the editor is back in the card, type the character there: the
             // editor of the pane the preview was in.
             DispatchQueue.main.async {
@@ -712,7 +740,8 @@ final class EditorBuffer: Identifiable {
             preview.onType = { [weak self] characters in
                 guard let self else { return }
                 self.hideChanges()
-                self.isShowingPreview = false
+                // Beside the preview, the text is there to type in as well.
+                if self.viewMode == .preview { self.viewMode = .source }
                 DispatchQueue.main.async {
                     guard let textView = self.textController?.textView else { return }
                     textView.insertText(characters, replacementRange: textView.selectedRange())
@@ -816,11 +845,7 @@ final class EditorBuffer: Identifiable {
         isDirty = false
         isMissingOnDisk = false
         isChangedOnDisk = false
-        if isShowingPreview, let preview {
-            preview.topVisibleLine { line in
-                preview.show(controller.textView.string, line: line)
-            }
-        }
+        refreshPreview()
     }
 
     struct DiskSnapshot {

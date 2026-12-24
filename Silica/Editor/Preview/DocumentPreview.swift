@@ -9,7 +9,7 @@ import WebKit
 /// A Markdown or CSV page is HTML from the format's renderer (`MarkdownHTMLRenderer`,
 /// `CSVHTMLRenderer`), styled to match the editor and drawn on a transparent
 /// background so the glass card shows through. Scripts in the document itself never
-/// run; Silica's own small script (scroll position) runs in a separate
+/// run; Silica's own small script (scroll position, updates while typing) runs in a separate
 /// script world. Relative images load from disk through the `silica-preview:` scheme,
 /// links to project files open in Silica, and web links open in the browser.
 ///
@@ -25,6 +25,8 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
     var onOpenFile: ((URL) -> Void)?
     /// A character was typed; switch to the source and insert it.
     var onType: ((String) -> Void)?
+    /// Keeps the editor beside the preview at the same place, while there is one.
+    weak var scrollSync: PreviewScrollSync?
 
     private let fileURL: URL
     private let format: PreviewFormat
@@ -50,6 +52,8 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
     /// Where an HTML page was scrolled to when it was taken down (see `unloadPage()`).
     private var savedScroll: CGPoint?
     private var isUnloaded = false
+    /// The page of a format Silica renders is there, for `update(_:)` to change in place.
+    private var isPageLoaded = false
     private var baseURL: URL {
         URL(string: Self.scheme + "://local" + Self.encodedPath(fileURL.deletingLastPathComponent().path(percentEncoded: false)))!
     }
@@ -76,6 +80,10 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         webView = PreviewWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
+        if format.allowsSideBySide {
+            // In Silica's own script world, so that nothing in the document can post to it.
+            configuration.userContentController.add(ScrollMessageHandler(self), contentWorld: .defaultClient, name: "silicaScroll")
+        }
 
         // An HTML page keeps the web view's own background, and the keyboard, as in a browser.
         guard format != .html else { return }
@@ -112,7 +120,49 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
             // Set with the load it belongs to, not before: a page still loading from
             // an earlier call would take it when it finishes.
             self.pendingLine = line
+            self.isPageLoaded = false
             self.webView.loadHTMLString(Self.page(body: body, isTable: format.isTable), baseURL: self.baseURL)
+        }
+    }
+
+    /// Renders the file's `text` again into the page that's showing, which keeps its
+    /// place and changes only the blocks that differ: loading the page anew, as
+    /// `show(_:line:)` does, would blink with every pause in typing.
+    func update(_ text: String) {
+        renderTask?.cancel()
+        renderTask = Task { [weak self, format] in
+            let body = await Task.detached(priority: .userInitiated) {
+                format.html(for: text)
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            guard isPageLoaded else {
+                // Still loading an older text, or its process is gone.
+                show(text, line: pendingLine ?? 1)
+                return
+            }
+            webView.callAsyncJavaScript(
+                "silica.update(body, css)", arguments: ["body": body, "css": Self.css], in: nil, in: .defaultClient
+            ) { [weak self] _ in self?.scrollSync?.previewDidChange() }
+        }
+    }
+
+    /// Scrolls to where the editor beside the preview is, a file of `lineCount` lines.
+    func scroll(toSyncPosition position: Double, lineCount: Int, completion: @escaping () -> Void) {
+        webView.evaluateJavaScript("silica.sync(\(position), \(PreviewScrollSync.end(lineCount: lineCount)))", in: nil, in: .defaultClient) { _ in completion() }
+    }
+
+    /// Hands the page's scroll messages on. The web view keeps its message handlers
+    /// alive, and the preview keeps the web view: this breaks the circle.
+    private final class ScrollMessageHandler: NSObject, WKScriptMessageHandler {
+        private weak var preview: DocumentPreview?
+
+        init(_ preview: DocumentPreview) {
+            self.preview = preview
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let position = message.body as? Double else { return }
+            preview?.scrollSync?.previewDidScroll(to: position)
         }
     }
 
@@ -215,9 +265,12 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
             }
             return
         }
+        isPageLoaded = true
         guard let line = pendingLine else { return }
         pendingLine = nil
-        webView.evaluateJavaScript("silica.scrollToLine(\(line))", in: nil, in: .defaultClient) { _ in }
+        webView.evaluateJavaScript("silica.scrollToLine(\(line))", in: nil, in: .defaultClient) { [weak self] _ in
+            self?.scrollSync?.previewDidChange()
+        }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -313,6 +366,7 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // A new process starts without the access the old one was given.
         hasReadAccess = false
+        isPageLoaded = false
         pendingHTML = nil
         accessNavigation = nil
         isStartingPage = false
@@ -456,6 +510,7 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         if (!target || target === blocks[0]) window.scrollTo(0, 0);
         else if (header) window.scrollTo(window.scrollX, window.scrollY + target.getBoundingClientRect().top - header);
         else target.scrollIntoView({ block: 'start' });
+        this.settle();
       },
       topLine() {
         // At the top, the source starts from its first line too, not the first block's.
@@ -463,8 +518,101 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         const top = this.headerHeight() + 1;
         for (const el of this.blocks()) { if (el.getBoundingClientRect().bottom > top) return +el.dataset.line; }
         return 1;
+      },
+
+      // Scrolling with the editor beside the preview; see PreviewScrollSync.
+
+      // The place at the end of the text: PreviewScrollSync.end(lineCount:).
+      end: 1,
+      // Where Silica last scrolled the page to, to tell that from the user's scrolling.
+      settled: 0,
+      // What's at the top, which stays there when the page is resized and wraps anew.
+      topPlace: 0,
+      settle() {
+        this.settled = window.scrollY;
+        this.topPlace = this.placeAt(window.scrollY);
+      },
+      didResize() {
+        window.scrollTo(window.scrollX, this.heightOf(this.topPlace));
+        this.settled = window.scrollY;
+      },
+      height() { return document.documentElement.scrollHeight; },
+      // The blocks on either side of a place, as [source line, distance from the top]:
+      // from the last block for which `isBefore`, to the first one on a later line.
+      span(isBefore) {
+        const blocks = this.blocks();
+        const at = el => [+el.dataset.line, el.getBoundingClientRect().top + window.scrollY];
+        let low = 0, high = blocks.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (isBefore(...at(blocks[middle]))) low = middle + 1; else high = middle;
+        }
+        const start = low > 0 ? at(blocks[low - 1]) : [0, 0];
+        while (low < blocks.length && +blocks[low].dataset.line <= start[0]) low++;
+        return [start, low < blocks.length ? at(blocks[low]) : [Math.max(this.end, start[0] + 1), this.height()]];
+      },
+      placeAt(y) {
+        const [[line, top], [nextLine, nextTop]] = this.span((_, top) => top <= y);
+        return line + (nextTop > top ? Math.min((y - top) / (nextTop - top), 1) : 0) * (nextLine - line);
+      },
+      heightOf(place) {
+        const [[line, top], [nextLine, nextTop]] = this.span(line => line <= place);
+        return top + Math.min((place - line) / (nextLine - line), 1) * (nextTop - top);
+      },
+      sync(place, end) {
+        this.end = end;
+        const y = this.heightOf(place) - window.innerHeight * place / end;
+        // Not for a rounding error, when it's the editor that has followed the page.
+        if (Math.abs(y - window.scrollY) > 1.5) window.scrollTo(window.scrollX, y);
+        this.settle();
+      },
+      place() {
+        // The one as far down the window as it is down the text.
+        let low = 0, high = 1;
+        for (let i = 0; i < 16; i++) {
+          const middle = (low + high) / 2;
+          if (this.placeAt(window.scrollY + window.innerHeight * middle) / this.end > middle) low = middle; else high = middle;
+        }
+        return this.placeAt(window.scrollY + window.innerHeight * high);
+      },
+      didScroll() {
+        if (Math.abs(window.scrollY - this.settled) < 2) return;
+        this.settle();
+        window.webkit.messageHandlers.silicaScroll?.postMessage(this.place());
+      },
+
+      // Puts in the blocks that differ, and leaves the ones before and after them.
+      update(body, css) {
+        const style = document.querySelector('head > style');
+        if (style.textContent !== css) style.textContent = css;
+        const article = document.querySelector('article');
+        const template = document.createElement('template');
+        template.innerHTML = body;
+        const old = Array.from(article.childNodes), fresh = Array.from(template.content.childNodes);
+        const lined = node => node.nodeType === Node.ELEMENT_NODE
+          ? [node, ...node.querySelectorAll('[data-line]')].filter(el => el.dataset.line) : [];
+        // The same but for its place in the source, which the old one takes on.
+        const matches = (a, b) => {
+          const from = lined(b), to = lined(a);
+          if (from.length !== to.length) return false;
+          const lines = to.map(el => el.dataset.line);
+          to.forEach((el, i) => { el.dataset.line = from[i].dataset.line; });
+          if (a.isEqualNode(b)) return true;
+          to.forEach((el, i) => { el.dataset.line = lines[i]; });
+          return false;
+        };
+        let start = 0, end = 0;
+        const shared = Math.min(old.length, fresh.length);
+        while (start < shared && matches(old[start], fresh[start])) start++;
+        while (end < shared - start && matches(old[old.length - 1 - end], fresh[fresh.length - 1 - end])) end++;
+        const next = old[old.length - end] ?? null;
+        for (const node of old.slice(start, old.length - end)) node.remove();
+        for (const node of fresh.slice(start, fresh.length - end)) article.insertBefore(node, next);
+        this.settle();
       }
     };
+    window.addEventListener('scroll', () => silica.didScroll(), { passive: true });
+    window.addEventListener('resize', () => silica.didResize());
     """
 }
 

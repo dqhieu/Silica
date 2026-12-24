@@ -44,6 +44,7 @@ enum ConfigKeyCommand: String, KeyCommand {
     case filterTreeFiles = "filter_tree_files"
     case goToLine = "go_to_line"
     case togglePreview = "toggle_preview"
+    case toggleSideBySidePreview = "toggle_side_by_side_preview"
     case toggleSidebar = "toggle_sidebar"
     case toggleTerminal = "toggle_terminal"
     case newTerminal = "new_terminal"
