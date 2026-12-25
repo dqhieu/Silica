@@ -3,6 +3,29 @@
     <channel>
         <title>Silica</title>
         <item>
+            <title>0.12.0</title>
+            <pubDate>Fri, 25 Dec 2026 20:22:40 +0700</pubDate>
+            <link>https://github.com/dqhieu/Silica</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/dqhieu/Silica/releases</sparkle:fullReleaseNotesLink>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[### What's new
+
+- **A right sidebar with an outline and file info.** Show it with the button at the far top right, **View › Show Right Sidebar** or ⌥⌘B (⌥⌘0 in the Xcode preset). **Outline** lists a Markdown file's headings, or the types and functions in a source file. Click one to go to it. **File Info** shows a file's size, dates, tags, permissions, encoding, line endings and word count, or the dimensions, pages or duration of an image, PDF or video. Each project remembers whether the sidebar is open.
+- **Markdown and its preview, side by side.** The new button beside Show Markdown and Show Preview, **View › Editor and Preview Side by Side** or ⌥⇧⌘V shows both in one pane. Scrolling one scrolls the other, and the preview updates as you type. To put the preview under the editor instead, change **Show editor and preview** in **Settings › Editor**.
+- **Wikilinks in the Markdown preview.** `[[note]]`, `[[folder/note.md]]`, `[[note#Heading]]` and `[[note|text]]` are now links to other files in the project. A linked note opens in the current tab, shown the same way. To use a new tab or the editor instead, change **Open wikilinks in** and **Show linked notes in** in **Settings › Editor**.
+- **Alerts and callouts in the Markdown preview.** A quote that starts with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` now shows in color with an icon, and so do Obsidian's other types. Add text after it for a title of its own, or write `[!NOTE]+` or `[!NOTE]-` for one that folds with a click. Tasks inside a quote now have checkboxes too.
+- **Hints that show up when you point at a button.** Many buttons in the project window often never showed theirs. Now they do, and sooner. The buttons that switch between Markdown, preview and changes also light up under the pointer.
+
+If you already have Silica, it will offer this update on its own, or choose **Silica › Check for Updates…**.
+
+Found a bug or have an idea? Please [open an issue](https://github.com/dqhieu/Silica/issues).
+
+]]></description>
+            <enclosure url="https://github.com/dqhieu/Silica/releases/download/v0.12.0/Silica-0.12.0.dmg" length="11172261" type="application/octet-stream" sparkle:edSignature="JNAFmRsGRtldOVcKY2w/FRHzPyvr6FKSsm3aVHWDdhWVS7eDwD4C/jfFKvMqhSkof6SFdtl8eNHxFwoDWCm4Cg=="/>
+        </item>
+        <item>
             <title>0.11.0</title>
             <pubDate>Wed, 23 Dec 2026 11:49:30 +0700</pubDate>
             <link>https://github.com/dqhieu/Silica</link>
