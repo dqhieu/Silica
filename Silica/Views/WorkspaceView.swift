@@ -245,7 +245,7 @@ struct SidebarToggleButton: View {
         // Same icon style as the Collapse and Search buttons in the sidebar header.
         .buttonStyle(.titleBarIcon)
         .foregroundStyle(.secondary)
-        .help(KeybindSettings.shared.help(workspace.isSidebarVisible ? "Hide Left Sidebar" : "Show Left Sidebar", for: .toggleSidebar))
+        .hint(KeybindSettings.shared.help(workspace.isSidebarVisible ? "Hide Left Sidebar" : "Show Left Sidebar", for: .toggleSidebar))
         .accessibilityLabel("Left Sidebar")
     }
 }
@@ -261,7 +261,7 @@ struct RightSidebarToggleButton: View {
         }
         .buttonStyle(.titleBarIcon)
         .foregroundStyle(.secondary)
-        .help(KeybindSettings.shared.help(
+        .hint(KeybindSettings.shared.help(
             workspace.isRightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar", for: .toggleRightSidebar
         ))
         .accessibilityLabel("Right Sidebar")
@@ -271,25 +271,35 @@ struct RightSidebarToggleButton: View {
 /// A plain icon button for the title bar row that shows a soft rounded fill under
 /// the pointer, darker while pressed, like the toolbar buttons of system apps.
 struct TitleBarIconButtonStyle: ButtonStyle {
+    /// Whether what the button switches to is what's showing: it keeps the fill, which
+    /// gets a little darker under the pointer.
+    var isOn = false
     /// The size of the button and of the fill under the pointer.
     var size = CGSize(width: 26, height: 22)
     var cornerRadius: CGFloat = 6
 
     func makeBody(configuration: Configuration) -> some View {
-        IconLabel(configuration: configuration, size: size, cornerRadius: cornerRadius)
+        IconLabel(configuration: configuration, isOn: isOn, size: size, cornerRadius: cornerRadius)
     }
 
     private struct IconLabel: View {
         let configuration: Configuration
+        let isOn: Bool
         let size: CGSize
         let cornerRadius: CGFloat
         @State private var isHovering = false
+
+        private var fillOpacity: Double {
+            if configuration.isPressed { return isOn ? 0.17 : 0.14 }
+            if isHovering { return isOn ? 0.12 : 0.08 }
+            return isOn ? 0.08 : 0
+        }
 
         var body: some View {
             configuration.label
                 .frame(width: size.width, height: size.height)
                 .background(
-                    Color.primary.opacity(configuration.isPressed ? 0.14 : isHovering ? 0.08 : 0),
+                    Color.primary.opacity(fillOpacity),
                     in: .rect(cornerRadius: cornerRadius, style: .continuous)
                 )
                 .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
@@ -301,6 +311,9 @@ struct TitleBarIconButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == TitleBarIconButtonStyle {
     static var titleBarIcon: TitleBarIconButtonStyle { TitleBarIconButtonStyle() }
+
+    /// The same, for a button that shows whether it's on.
+    static func titleBarIcon(isOn: Bool) -> TitleBarIconButtonStyle { TitleBarIconButtonStyle(isOn: isOn) }
 
     /// The same, at the size of the status bar's text.
     static var statusBarIcon: TitleBarIconButtonStyle {

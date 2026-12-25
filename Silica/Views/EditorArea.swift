@@ -364,7 +364,7 @@ private struct EmptyPaneView: View {
             Text("Open a file to show it here, or drag a tab over from another pane.")
         } actions: {
             Button("Close Pane") { workspace.closePane(pane) }
-                .help(KeybindSettings.shared.help("Close Pane", for: .closePane))
+                .hint(KeybindSettings.shared.help("Close Pane", for: .closePane))
         }
     }
 }
@@ -895,7 +895,7 @@ private struct EditorTab: View {
                 .lineLimit(1)
                 .strikethrough(isMissing)
                 .italic(isPassing)
-                .help(isMissing ? "Deleted from disk. Save to write it again."
+                .hint(isMissing ? "Deleted from disk. Save to write it again."
                     : isChangedOnDisk ? "Changed on disk since you started editing it."
                     : isPassing ? "The next file you go to with the arrow keys opens here. Click or edit this one to keep it." : "")
 
@@ -914,7 +914,7 @@ private struct EditorTab: View {
                     }
                     .buttonStyle(.plain)
                     .opacity(isActive || isHovering ? 1 : 0)
-                    .help("Close")
+                    .hint("Close")
                 }
             }
             .frame(width: 16, height: 16)
@@ -1101,9 +1101,9 @@ private struct DiskChangeBar: View {
                 .truncationMode(.tail)
             Spacer(minLength: 8)
             Button("Revert") { buffer.revertToDisk() }
-                .help("Discard your unsaved edits and show the file as it is on disk (⌘Z brings them back)")
+                .hint("Discard your unsaved edits and show the file as it is on disk (⌘Z brings them back)")
             Button("Keep My Edits") { buffer.keepEditsOverDisk() }
-                .help("Keep editing your version; saving writes it over the one on disk")
+                .hint("Keep editing your version; saving writes it over the one on disk")
         }
         .font(.caption)
         .controlSize(.small)
@@ -1134,14 +1134,14 @@ private struct ConflictBar: View {
                 Spacer(minLength: 8)
                 Button("Save and Stage") { workspace.markResolved(buffer) }
                     .disabled(!workspace.git.isIdle)
-                    .help("Tells git this file’s conflicts are settled")
+                    .hint("Tells git this file’s conflicts are settled")
             } else {
                 Text(count == 1 ? "1 conflict" : "\(count.formatted()) conflicts")
                 Button { buffer.showConflict(offsetBy: -1) } label: { Image(systemName: "chevron.up") }
-                    .help("Previous Conflict")
+                    .hint("Previous Conflict")
                     .accessibilityLabel("Previous Conflict")
                 Button { buffer.showConflict(offsetBy: 1) } label: { Image(systemName: "chevron.down") }
-                    .help("Next Conflict")
+                    .hint("Next Conflict")
                     .accessibilityLabel("Next Conflict")
                 Spacer(minLength: 8)
                 // In a rebase the sides are the other way round from a merge: above
@@ -1150,15 +1150,15 @@ private struct ConflictBar: View {
                 // name the side that isn't theirs, so the buttons say whose each is.
                 let isRebase = workspace.git.snapshot?.pending?.kind == .rebase
                 Button(isRebase ? "Accept Upstream" : "Accept Current") { buffer.resolveConflict(taking: .current) }
-                    .help(isRebase
+                    .hint(isRebase
                         ? "Keep the text above the ======= line: the commit you’re rebasing onto"
                         : "Keep the text above the ======= line: what the current branch has")
                 Button(isRebase ? "Accept My Commit" : "Accept Incoming") { buffer.resolveConflict(taking: .incoming) }
-                    .help(isRebase
+                    .hint(isRebase
                         ? "Keep the text below the ======= line: your own commit, being applied again"
                         : "Keep the text below the ======= line: what is being merged in")
                 Button("Accept Both") { buffer.resolveConflict(taking: .both) }
-                    .help("Keep both, the text above the ======= line first")
+                    .hint("Keep both, the text above the ======= line first")
             }
         }
         .font(.caption)
@@ -1209,14 +1209,14 @@ private struct StatusBar: View {
                         .frame(maxWidth: 160)
                 }
                 .buttonStyle(.plain)
-                .help((branch.name.map { "\($0) · " } ?? "") + KeybindSettings.shared.help("Source Control", for: .sourceControl))
+                .hint((branch.name.map { "\($0) · " } ?? "") + KeybindSettings.shared.help("Source Control", for: .sourceControl))
                 .accessibilityLabel("Branch: \(branch.name ?? "Detached")")
             }
             Button(action: workspace.showGoToLine) {
                 Text(position)
             }
             .buttonStyle(.plain)
-            .help(KeybindSettings.shared.help("Go to Line", for: .goToLine))
+            .hint(KeybindSettings.shared.help("Go to Line", for: .goToLine))
             if detail == .full, EditorSettings.shared.showsLineBlame, workspace.git.isRepository, !buffer.isUntitled {
                 blame
             }
@@ -1264,7 +1264,7 @@ private struct StatusBar: View {
         }
         // Lit under the pointer, like the buttons over the file tree.
         .buttonStyle(.statusBarIcon)
-        .help(KeybindSettings.shared.help(title, for: command))
+        .hint(KeybindSettings.shared.help(title, for: command))
         .accessibilityLabel(title)
     }
 
@@ -1289,7 +1289,7 @@ private struct StatusBar: View {
             .frame(maxWidth: 200)
         }
         .buttonStyle(.plain)
-        .help(line.map { $0.isUncommitted ? "This line has changed since the last commit" : "\($0.hash.prefix(7)) · \($0.summary)" } ?? "Show File History")
+        .hint(line.map { $0.isUncommitted ? "This line has changed since the last commit" : "\($0.hash.prefix(7)) · \($0.summary)" } ?? "Show File History")
         .accessibilityLabel("Blame")
         .task(id: BlameKey(
             url: buffer.url, head: workspace.git.snapshot?.branch.head, isDirty: buffer.isDirty,
@@ -1349,18 +1349,10 @@ private struct PreviewModeToggle: View {
             workspace.setViewMode(mode, of: buffer, in: pane)
         } label: {
             Image(systemName: symbol)
-                .frame(width: 26, height: 22)
-                .contentShape(.rect)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.titleBarIcon(isOn: isOn))
         .foregroundStyle(isOn ? .primary : .secondary)
-        .background {
-            if isOn {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(.primary.opacity(0.08))
-            }
-        }
-        .help(KeybindSettings.shared.help(title, for: command))
+        .hint(KeybindSettings.shared.help(title, for: command))
         .accessibilityLabel(title)
     }
 }
@@ -1472,14 +1464,14 @@ private struct ChangesToggle: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .help(buffer.shownComparison == .staged ? "Showing what is staged in this file" : "Showing what isn’t staged in this file")
+                    .hint(buffer.shownComparison == .staged ? "Showing what is staged in this file" : "Showing what isn’t staged in this file")
             }
             if isShowingChanges, let commit = buffer.shownCommit {
                 Text(commit.shortHash)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .help("Showing what “\(commit.subject)” changed in this file")
+                    .hint("Showing what “\(commit.subject)” changed in this file")
             }
             if isShowingChanges {
                 let settings = EditorSettings.shared
@@ -1487,34 +1479,18 @@ private struct ChangesToggle: View {
                     settings.showsChangesSideBySide.toggle()
                 } label: {
                     Image(systemName: "rectangle.split.2x1")
-                        .frame(width: 26, height: 22)
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.titleBarIcon(isOn: settings.showsChangesSideBySide))
                 .foregroundStyle(settings.showsChangesSideBySide ? .primary : .secondary)
-                .background {
-                    if settings.showsChangesSideBySide {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(.primary.opacity(0.08))
-                    }
-                }
-                .help(settings.showsChangesSideBySide ? "Show Changes in One Column" : "Show Changes Side by Side")
+                .hint(settings.showsChangesSideBySide ? "Show Changes in One Column" : "Show Changes Side by Side")
                 .accessibilityLabel("Side by Side")
             }
             Button(action: workspace.toggleChanges) {
                 Image(systemName: "plus.forwardslash.minus")
-                    .frame(width: 26, height: 22)
-                    .contentShape(.rect)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.titleBarIcon(isOn: isShowingChanges))
             .foregroundStyle(isShowingChanges ? .primary : .secondary)
-            .background {
-                if isShowingChanges {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(.primary.opacity(0.08))
-                }
-            }
-            .help(isShowingChanges ? "Hide Changes" : "Show Changes")
+            .hint(isShowingChanges ? "Hide Changes" : "Show Changes")
             .accessibilityLabel("Changes")
         }
     }

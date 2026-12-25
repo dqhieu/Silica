@@ -45,21 +45,21 @@ struct TerminalCard: View {
                 Image(systemName: "plus")
             }
             .buttonStyle(.titleBarIcon)
-            .help(KeybindSettings.shared.help("New Terminal", for: .newTerminal))
+            .hint(KeybindSettings.shared.help("New Terminal", for: .newTerminal))
             Button {
                 workspace.closeTerminal()
             } label: {
                 Image(systemName: "trash")
             }
             .buttonStyle(.titleBarIcon)
-            .help("Kill Terminal")
+            .hint("Kill Terminal")
             Button {
                 workspace.hideTerminal()
             } label: {
                 Image(systemName: "chevron.down")
             }
             .buttonStyle(.titleBarIcon)
-            .help(KeybindSettings.shared.help("Hide Terminal", for: .toggleTerminal))
+            .hint(KeybindSettings.shared.help("Hide Terminal", for: .toggleTerminal))
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 6)
@@ -313,7 +313,7 @@ private struct TerminalTab: View {
             if !isDragging { drag(.cancelled) }
         }
         .onHover { isHovering = $0 }
-        .help(session.name)
+        .hint(session.name)
         .contextMenu {
             Button("Kill Terminal", action: close)
         }
@@ -336,7 +336,7 @@ struct TerminalToggleButton: View {
         .buttonStyle(.titleBarIcon)
         // Tinted while it's on, like the Search button in the sidebar's header.
         .foregroundStyle(workspace.isTerminalVisible ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        .help(KeybindSettings.shared.help(workspace.isTerminalVisible ? "Hide Terminal" : "Show Terminal", for: .toggleTerminal))
+        .hint(KeybindSettings.shared.help(workspace.isTerminalVisible ? "Hide Terminal" : "Show Terminal", for: .toggleTerminal))
     }
 }
 

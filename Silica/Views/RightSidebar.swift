@@ -207,7 +207,7 @@ private struct OutlineRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(item.title)
+            .hint(item.title)
         }
         .font(.system(size: fontSize))
         .padding(.leading, 4 + CGFloat(item.depth) * 12)
@@ -235,6 +235,7 @@ private struct OutlineRow: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .hint(isCollapsed ? "Expand" : "Collapse")
             .accessibilityLabel(isCollapsed ? "Expand \(item.title)" : "Collapse \(item.title)")
         } else {
             Color.clear.frame(width: 12, height: 16)
@@ -377,10 +378,10 @@ private struct FileInfoView: View {
                     Color.clear.frame(width: 1, height: 1)
                     HStack(spacing: 0) {
                         Button { Finder.copyPath(buffer.url) } label: { Image(systemName: "doc.on.doc") }
-                            .help("Copy Path")
+                            .hint("Copy Path")
                             .accessibilityLabel("Copy Path")
                         Button { Finder.reveal(buffer.url) } label: { Image(systemName: "folder") }
-                            .help("Show in Finder")
+                            .hint("Show in Finder")
                             .accessibilityLabel("Show in Finder")
                     }
                     .buttonStyle(.statusBarIcon)

@@ -62,7 +62,7 @@ struct GitChangesView: View {
                 }
                 .glassButtonStyle()
                 .disabled(git.activity != nil)
-                .help("Put the files back as they were before the \(pending.kind.command)")
+                .hint("Put the files back as they were before the \(pending.kind.command)")
                 Button {
                     git.continuePending()
                 } label: {
@@ -76,7 +76,7 @@ struct GitChangesView: View {
                 }
                 .glassButtonStyle(prominent: true)
                 .disabled(!git.canContinuePending)
-                .help(conflicts > 0 ? "Settle and stage the conflicts first" : "Go on with the \(pending.kind.command)")
+                .hint(conflicts > 0 ? "Settle and stage the conflicts first" : "Go on with the \(pending.kind.command)")
             }
             .controlSize(.small)
         }
@@ -141,7 +141,7 @@ struct GitChangesView: View {
                 }
                 .glassButtonStyle(prominent: true)
                 .disabled(!git.canCommit)
-                .help(
+                .hint(
                     snapshot.conflictCount > 0 ? "Settle the conflicts and stage those files first"
                         : commitsAll ? "Stage every change and commit (⌘↩)" : "Commit the staged changes (⌘↩)"
                 )
@@ -154,7 +154,7 @@ struct GitChangesView: View {
                 }
                 .glassButtonStyle()
                 .disabled(!git.canStash)
-                .help("Stash Changes…")
+                .hint("Stash Changes…")
                 .accessibilityLabel("Stash Changes")
                 .alert("Stash Changes", isPresented: $isNamingStash) {
                     TextField("Message (optional)", text: $stashMessage)
@@ -175,7 +175,7 @@ struct GitChangesView: View {
                 .menuIndicator(.hidden)
                 .glassButtonStyle()
                 .fixedSize()
-                .help("Amend adds what’s staged to the last commit, with the message here if there is one. Undo takes the last commit back and keeps its changes staged.")
+                .hint("Amend adds what’s staged to the last commit, with the message here if there is one. Undo takes the last commit back and keeps its changes staged.")
                 .accessibilityLabel("More Commit Actions")
             }
             notes(snapshot)
@@ -231,7 +231,7 @@ struct GitChangesView: View {
                         .buttonStyle(.plain)
                         .font(.caption)
                         .foregroundStyle(.tint)
-                        .help("Stop the push, pull or fetch that’s under way")
+                        .hint("Stop the push, pull or fetch that’s under way")
                 }
                 // Why Fetch, Pull and Push are waiting, when nobody pressed anything.
                 if git.isFetchingQuietly {
@@ -241,7 +241,7 @@ struct GitChangesView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .help("Checking the remote for new commits, as Silica does every few minutes. Fetch, Pull and Push are available again when it’s done.")
+                    .hint("Checking the remote for new commits, as Silica does every few minutes. Fetch, Pull and Push are available again when it’s done.")
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Fetching in the background")
                 }
@@ -296,7 +296,7 @@ struct GitChangesView: View {
         }
         .buttonStyle(.plain)
         .disabled(git.activity != nil)
-        .help((branch.upstream.map { "Tracks \($0). " } ?? "") + "Click to switch branches.")
+        .hint((branch.upstream.map { "Tracks \($0). " } ?? "") + "Click to switch branches.")
         .accessibilityLabel("Branch: \(branch.name ?? "Detached HEAD")")
         .popover(isPresented: $isPickingBranch, arrowEdge: .bottom) {
             GitBranchPicker(workspace: workspace, snapshot: snapshot, dismiss: { isPickingBranch = false }) { name in
@@ -335,7 +335,7 @@ struct GitChangesView: View {
         .glassButtonStyle()
         .controlSize(.small)
         .disabled(!isEnabled)
-        .help(help)
+        .hint(help)
     }
 
     // MARK: Files
@@ -435,7 +435,7 @@ private struct GitSectionHeader: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isBusy)
-                .help(action.name)
+                .hint(action.name)
                 .accessibilityLabel(action.name)
             }
         }
@@ -498,7 +498,7 @@ private struct GitChangeRow: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(isHovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .disabled(isBusy)
-                .help(discardAction)
+                .hint(discardAction)
                 .accessibilityLabel("\(discardAction): \(url.lastPathComponent)")
             }
             Button(action: toggleStaged) {
@@ -510,7 +510,7 @@ private struct GitChangeRow: View {
             .buttonStyle(.plain)
             .foregroundStyle(isHovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .disabled(isBusy)
-            .help(stagingAction)
+            .hint(stagingAction)
             .accessibilityLabel("\(stagingAction): \(url.lastPathComponent)")
             GitStatusLetter(status: change.status)
         }
@@ -558,7 +558,7 @@ struct GitStatusLetter: View {
             .font(.system(size: EditorSettings.shared.sidebarFontSize - 1, weight: .semibold, design: .rounded))
             .foregroundStyle(status.color)
             .frame(minWidth: 12)
-            .help(status.label)
+            .hint(status.label)
             .accessibilityLabel(status.label)
     }
 }
