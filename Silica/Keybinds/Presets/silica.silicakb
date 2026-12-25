@@ -133,9 +133,15 @@
         },
         {
             "id": "toggle_sidebar",
-            "title": "Toggle Sidebar",
+            "title": "Toggle Left Sidebar",
             "key": "s",
             "mods": ["ctrl", "cmd"]
+        },
+        {
+            "id": "toggle_right_sidebar",
+            "title": "Toggle Right Sidebar",
+            "key": "b",
+            "mods": ["opt", "cmd"]
         },
         {
             "id": "toggle_terminal",

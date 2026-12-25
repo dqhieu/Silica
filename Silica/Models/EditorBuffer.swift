@@ -655,6 +655,11 @@ final class EditorBuffer: Identifiable {
         controller.reveal(NSRange(location: first.location, length: max(first.length - 1, 0)))
     }
 
+    // MARK: Outline
+
+    /// The outline's items whose insides are hidden, by their `id`.
+    var collapsedOutlineItems: Set<String> = []
+
     // MARK: Replace in Project
 
     /// Replaces everything `request` finds in the text, as one undoable edit that is

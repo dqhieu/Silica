@@ -31,7 +31,8 @@ struct EditorArea: View {
             workspace.editorAreaSize = size
         }
         .padding(.leading, workspace.isSidebarVisible ? 0 : WorkspaceLayout.cardInset)
-        .padding([.trailing, .bottom], WorkspaceLayout.cardInset)
+        .padding(.trailing, workspace.isRightSidebarVisible ? 0 : WorkspaceLayout.cardInset)
+        .padding(.bottom, WorkspaceLayout.cardInset)
         .frame(minWidth: WorkspaceLayout.editorMinWidth)
     }
 
@@ -211,7 +212,7 @@ private struct EditorPane: View {
     let pane: PaneLayout.PaneID
     let workspace: WorkspaceModel
     /// Whether the pane is in the window's top corner on that side, where its tab
-    /// row has the traffic lights or the terminal's button for company.
+    /// row has the traffic lights, or the terminal's and the right sidebar's buttons, for company.
     let isTopLeading: Bool
     let isTopTrailing: Bool
     /// The pane at a point in the panes' space, for a tab dragged over another pane.
@@ -234,9 +235,15 @@ private struct EditorPane: View {
                 if let buffer, let format = buffer.previewFormat, !workspace.showsChanges(buffer, in: pane) {
                     PreviewModeToggle(buffer: buffer, format: format, workspace: workspace, pane: pane)
                 }
-                // Last, so it stays in place whatever the tab has beside it.
+                // Last, so they stay in place whatever the tab has beside them.
                 if isTopTrailing {
-                    TerminalToggleButton(workspace: workspace)
+                    HStack(spacing: 0) {
+                        TerminalToggleButton(workspace: workspace)
+                        // In the right sidebar's own header while it's there.
+                        if !workspace.isRightSidebarVisible {
+                            RightSidebarToggleButton(workspace: workspace)
+                        }
+                    }
                 }
             }
             .padding(.trailing, 4)
@@ -1781,14 +1788,14 @@ private struct EmptyEditorView: View {
             VStack(spacing: 6) {
                 Text(workspace.name)
                     .font(.title2.weight(.semibold))
-                Text("Select a file in the sidebar to start editing.")
+                Text("Select a file in the left sidebar to start editing.")
                     .foregroundStyle(.secondary)
             }
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 shortcut("Quick Open", keys: keybinds.keybind(for: ConfigKeyCommand.quickOpen).displayName)
                 shortcut("Open Another Project", keys: keybinds.keybind(for: FixedKeyCommand.open).displayName)
-                shortcut("Toggle Sidebar", keys: keybinds.keybind(for: ConfigKeyCommand.toggleSidebar).displayName)
+                shortcut("Toggle Left Sidebar", keys: keybinds.keybind(for: ConfigKeyCommand.toggleSidebar).displayName)
             }
             .font(.callout)
         }

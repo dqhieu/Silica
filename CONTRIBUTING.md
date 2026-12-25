@@ -69,9 +69,9 @@ itself. Code is main-actor isolated by default.
 So far that is the part of the git support that reads what git prints and what it
 leaves in its directory (status, diffs, conflict markers, and a merge or rebase
 under way), the keybinds: the bundled presets, conflict checks, and matching
-keystrokes on real and simulated keyboard layouts, and how the editor's panes are
-laid out and keep their tabs. Run them in Xcode with the SilicaTests scheme (⌘U), or from the command
-line:
+keystrokes on real and simulated keyboard layouts, how the editor's panes are laid out
+and keep their tabs, the outline of each language, and what File Info reads and
+counts. Run them in Xcode with the SilicaTests scheme (⌘U), or from the command line:
 
 ```sh
 xcodebuild test -project Silica.xcodeproj -scheme SilicaTests -derivedDataPath build/test-dd

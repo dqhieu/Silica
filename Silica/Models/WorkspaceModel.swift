@@ -18,6 +18,12 @@ final class WorkspaceModel {
     var isSidebarVisible = true
     /// What the sidebar shows: the file tree, Find in Project or the changed files.
     var sidebarMode: SidebarMode = .explorer
+    var isRightSidebarVisible = false
+    /// What the right sidebar shows about the file in the focused pane.
+    var rightSidebarMode: RightSidebarMode = .outline
+    /// Goes up when the project is read from disk again, for what the File Info shows
+    /// that no open tab keeps track of: a file's tags, or who may write to it.
+    private(set) var refreshCount = 0
     let search: ProjectSearchModel
     /// The project's git status: the badges on the tree's rows and the Changes list.
     let git: GitModel
@@ -242,6 +248,38 @@ final class WorkspaceModel {
 
     func toggleSidebar() {
         withAnimation(.snappy) { isSidebarVisible.toggle() }
+    }
+
+    // MARK: Right sidebar
+
+    enum RightSidebarMode: String {
+        case outline, info
+    }
+
+    func toggleRightSidebar() {
+        withAnimation(.snappy) { isRightSidebarVisible.toggle() }
+    }
+
+    /// Outline and File Info in the View menu.
+    func showRightSidebar(_ mode: RightSidebarMode) {
+        if !isRightSidebarVisible { toggleRightSidebar() }
+        rightSidebarMode = mode
+    }
+
+    /// Goes to something in the outline, in what the focused pane shows of the file:
+    /// its text, its preview, or both.
+    func goToOutlineItem(_ item: OutlineItem, in buffer: EditorBuffer) {
+        guard buffer === activeBuffer, let controller = buffer.textController else { return }
+        if buffer.previewFormat == .markdown, viewMode(of: buffer, in: focusedPane) == .preview,
+           !showsChanges(buffer, in: focusedPane) {
+            // The cursor goes along, for the outline to show where that is, and for
+            // the text to be there when it's gone back to.
+            controller.restorePosition(cursor: controller.offset(ofLine: item.line), topLine: item.line)
+            buffer.preview?.scroll(toLine: item.line)
+            return
+        }
+        showText(of: buffer)
+        DispatchQueue.main.async { controller.goToSection(atLine: item.line) }
     }
 
     // MARK: Terminal
@@ -1013,6 +1051,7 @@ final class WorkspaceModel {
 
     /// Re-reads the tree and checks open files against the disk.
     func refresh() {
+        refreshCount &+= 1
         root.reload()
         FolderIcons.shared.reload()
         syncOpenFilesWithDisk()
@@ -1925,6 +1964,8 @@ final class WorkspaceModel {
         defer { isRestoringSession = false }
 
         isSidebarVisible = session.isSidebarVisible
+        isRightSidebarVisible = session.isRightSidebarVisible ?? false
+        rightSidebarMode = session.rightSidebarMode.flatMap(RightSidebarMode.init(rawValue:)) ?? .outline
         // The files that are still there, by the path they were saved under.
         var reopened: [String: URL] = [:]
         var order: [URL] = []
@@ -2016,6 +2057,8 @@ final class WorkspaceModel {
             activeTab: path(activeTab),
             passingTab: layout.isSplit ? nil : path(passingTab(in: focusedPane)),
             isSidebarVisible: isSidebarVisible,
+            isRightSidebarVisible: isRightSidebarVisible,
+            rightSidebarMode: rightSidebarMode.rawValue,
             split: split,
             savedAt: .now
         )

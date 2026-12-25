@@ -449,6 +449,18 @@ final class TextController: NSObject, NSTextViewDelegate {
         }
     }
 
+    /// Moves the cursor to the 1-based `line` and scrolls it to the top of the editor,
+    /// with what it begins under it.
+    func goToSection(atLine line: Int) {
+        jumpWhenShown { [weak self] in
+            guard let self else { return }
+            // Opens any fold the line is in.
+            textView.placeCursor(at: offset(ofLine: line))
+            scroll(toTopPlace: Double(line))
+            focus()
+        }
+    }
+
     /// Selects `range` (a search match) and scrolls to it.
     func reveal(_ range: NSRange) {
         jumpWhenShown { [weak self] in

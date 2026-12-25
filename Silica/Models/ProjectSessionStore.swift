@@ -34,6 +34,9 @@ struct ProjectSession: Codable {
     /// The single pane's `PaneTabs.passing`; with a split, each pane has its own.
     var passingTab: String?
     var isSidebarVisible: Bool
+    /// `nil` in sessions saved before there was a right sidebar.
+    var isRightSidebarVisible: Bool?
+    var rightSidebarMode: String?
     /// `nil` with a single pane, and in sessions saved before there were panes.
     var split: Split?
     var savedAt: Date

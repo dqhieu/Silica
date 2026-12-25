@@ -119,10 +119,16 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .sidebar) {
-            Button(workspace?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") {
+            Button(workspace?.isSidebarVisible == false ? "Show Left Sidebar" : "Hide Left Sidebar") {
                 workspace?.toggleSidebar()
             }
             .keybindShortcut(for: .toggleSidebar, keybinds)
+            .disabled(workspace == nil)
+
+            Button(workspace?.isRightSidebarVisible == true ? "Hide Right Sidebar" : "Show Right Sidebar") {
+                workspace?.toggleRightSidebar()
+            }
+            .keybindShortcut(for: .toggleRightSidebar, keybinds)
             .disabled(workspace == nil)
 
             // Explorer's, Find in Project's and Save As's keybinds are also handled by
@@ -148,6 +154,14 @@ struct AppCommands: Commands {
 
             Button("Refresh Explorer") { workspace?.refresh() }
                 .keybindShortcut(for: .refreshExplorer, keybinds)
+                .disabled(workspace == nil)
+
+            Divider()
+
+            Button("Outline") { workspace?.showRightSidebar(.outline) }
+                .disabled(workspace == nil)
+
+            Button("File Info") { workspace?.showRightSidebar(.info) }
                 .disabled(workspace == nil)
 
             Divider()

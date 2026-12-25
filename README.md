@@ -78,6 +78,12 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   to see a block, and click to fold it; click again, or the ••• after its first line,
   to open it. Going to folded text, with Find for example, opens it too. Turn the
   ribbon off in Settings › Editor.
+- **Outline.** A sidebar on the right lists a Markdown file's headings, or the types and
+  functions of a source file, inside one another. Click one to go to it, in the editor
+  and in the preview. The one the cursor is in is highlighted.
+- **File info.** The same sidebar shows a file's size, dates, Finder tags, permissions,
+  owner and path, its encoding and line endings, and how many lines, words and
+  characters it has, or the selection has.
 - **Editing tools.** Line numbers, indent guides, an optional minimap, word wrap, go to
   line, toggle comment, and moving or duplicating lines.
 - **A terminal under the editor.** ⌃`, or the button at the end of the tab bar,
@@ -108,7 +114,8 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 | ⌘L | Go to Line |
 | ⇧⌘V | Toggle Markdown, CSV or HTML preview |
 | ⌥⇧⌘V | Show a Markdown file and its preview side by side |
-| ⌃⌘S | Show or hide the sidebar |
+| ⌃⌘S | Show or hide the left sidebar |
+| ⌥⌘B | Show or hide the right sidebar |
 | ⌃` | Show the terminal, or hide it from there |
 | ⌃⇧` | New terminal |
 | ⌘K | Clear the terminal |

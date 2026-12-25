@@ -83,9 +83,13 @@ enum WorkspaceLayout {
     /// How much of the sidebar list's built-in top inset to hide.
     static let sidebarListTopTrim: CGFloat = 8
     static let sidebarWidthRange: ClosedRange<Double> = 220...480
+    static let rightSidebarWidthRange: ClosedRange<Double> = 220...480
     static let editorMinWidth: CGFloat = 420
-    /// Fits the narrowest sidebar beside the narrowest editor.
-    static let windowMinWidth: CGFloat = sidebarWidthRange.lowerBound + editorMinWidth
+    /// Fits the narrowest sidebar beside the narrowest editor, and the right sidebar
+    /// too while it's shown.
+    static func windowMinWidth(withRightSidebar: Bool) -> CGFloat {
+        sidebarWidthRange.lowerBound + editorMinWidth + (withRightSidebar ? rightSidebarWidthRange.lowerBound : 0)
+    }
     static let terminalHeightRange: ClosedRange<Double> = 100...1200
     /// What the terminal card leaves of the editor card at the least.
     static let minimumEditorHeight: CGFloat = 120
@@ -102,7 +106,9 @@ enum WorkspaceLayout {
 struct WorkspaceView: View {
     @Bindable var workspace: WorkspaceModel
     @AppStorage("sidebarWidth") private var sidebarWidth: Double = 260
+    @AppStorage("rightSidebarWidth") private var rightSidebarWidth: Double = 260
     @State private var dragStartWidth: Double?
+    @State private var dragStartRightWidth: Double?
     @State private var windowWidth: CGFloat = 0
 
     var body: some View {
@@ -114,6 +120,12 @@ struct WorkspaceView: View {
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             EditorArea(workspace: workspace)
+            if workspace.isRightSidebarVisible {
+                RightSidebar(workspace: workspace)
+                    .frame(width: shownRightSidebarWidth)
+                    .overlay(alignment: .leading) { rightResizeHandle }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         .ignoresSafeArea(.container, edges: .top)
         .overlay {
@@ -121,7 +133,9 @@ struct WorkspaceView: View {
                 QuickOpenOverlay(workspace: workspace)
             }
         }
-        .frame(minWidth: WorkspaceLayout.windowMinWidth, minHeight: 400)
+        .frame(
+            minWidth: WorkspaceLayout.windowMinWidth(withRightSidebar: workspace.isRightSidebarVisible), minHeight: 400
+        )
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .containerBackground(for: .window) {
             WindowBackgroundView()
@@ -134,18 +148,52 @@ struct WorkspaceView: View {
         }
     }
 
-    /// The widest the sidebar can be while the editor keeps its minimum width.
+    /// The widest the sidebar can be while the editor keeps its minimum width, and the
+    /// right sidebar its own.
     private var widestSidebar: Double {
-        let range = WorkspaceLayout.sidebarWidthRange
+        widest(
+            WorkspaceLayout.sidebarWidthRange,
+            beside: workspace.isRightSidebarVisible ? WorkspaceLayout.rightSidebarWidthRange.lowerBound : 0
+        )
+    }
+
+    private var widestRightSidebar: Double {
+        widest(WorkspaceLayout.rightSidebarWidthRange, beside: workspace.isSidebarVisible ? shownSidebarWidth : 0)
+    }
+
+    private func widest(_ range: ClosedRange<Double>, beside other: Double) -> Double {
         // Before the first layout pass there's no width to go by.
         guard windowWidth > 0 else { return range.upperBound }
-        return min(max(windowWidth - WorkspaceLayout.editorMinWidth, range.lowerBound), range.upperBound)
+        return min(max(windowWidth - WorkspaceLayout.editorMinWidth - other, range.lowerBound), range.upperBound)
     }
 
     /// The stored width, narrowed while the window is too small for it. The stored
     /// width is kept, so the sidebar grows back when the window does.
     private var shownSidebarWidth: Double {
         min(max(sidebarWidth, WorkspaceLayout.sidebarWidthRange.lowerBound), widestSidebar)
+    }
+
+    private var shownRightSidebarWidth: Double {
+        min(max(rightSidebarWidth, WorkspaceLayout.rightSidebarWidthRange.lowerBound), widestRightSidebar)
+    }
+
+    /// The same strip on the right sidebar's leading edge.
+    private var rightResizeHandle: some View {
+        Color.clear
+            .frame(width: 8)
+            .contentShape(.rect)
+            .offset(x: -4)
+            .pointerStyle(.frameResize(position: .leading))
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartRightWidth ?? shownRightSidebarWidth
+                        dragStartRightWidth = start
+                        let proposed = start - value.translation.width
+                        rightSidebarWidth = min(max(proposed, WorkspaceLayout.rightSidebarWidthRange.lowerBound), widestRightSidebar)
+                    }
+                    .onEnded { _ in dragStartRightWidth = nil }
+            )
     }
 
     /// Invisible strip on the sidebar's trailing edge that resizes it.
@@ -180,7 +228,26 @@ struct SidebarToggleButton: View {
         // Same icon style as the Collapse and Search buttons in the sidebar header.
         .buttonStyle(.titleBarIcon)
         .foregroundStyle(.secondary)
-        .help(KeybindSettings.shared.help(workspace.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar", for: .toggleSidebar))
+        .help(KeybindSettings.shared.help(workspace.isSidebarVisible ? "Hide Left Sidebar" : "Show Left Sidebar", for: .toggleSidebar))
+        .accessibilityLabel("Left Sidebar")
+    }
+}
+
+struct RightSidebarToggleButton: View {
+    let workspace: WorkspaceModel
+
+    var body: some View {
+        Button {
+            workspace.toggleRightSidebar()
+        } label: {
+            Image(systemName: "sidebar.right")
+        }
+        .buttonStyle(.titleBarIcon)
+        .foregroundStyle(.secondary)
+        .help(KeybindSettings.shared.help(
+            workspace.isRightSidebarVisible ? "Hide Right Sidebar" : "Show Right Sidebar", for: .toggleRightSidebar
+        ))
+        .accessibilityLabel("Right Sidebar")
     }
 }
 

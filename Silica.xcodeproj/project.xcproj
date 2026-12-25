@@ -41,6 +41,9 @@
           "inclusions": [
             "Editor/ConflictMarkers.swift",
             "Editor/FoldingRegion.swift",
+            "Editor/Outline/Outline.swift",
+            "Editor/Outline/OutlineScanner.swift",
+            "Editor/Outline/OutlineStatementScanner.swift",
             "Editor/Preview/CSVTable.swift",
             "Editor/Preview/SequenceDiagram.swift",
             "Editor/Preview/WikiLink.swift",
@@ -53,6 +56,7 @@
             "Keybinds/KeybindFile.swift",
             "Keybinds/KeybindSettings.swift",
             "Keybinds/KeyboardLayout.swift",
+            "Models/FileInfo.swift",
             "Models/FileNode.swift",
             "Models/FuzzyMatcher.swift",
             "Models/GitDiff.swift",
