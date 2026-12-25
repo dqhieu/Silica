@@ -77,6 +77,8 @@ enum WorkspaceLayout {
     static let titleBarHeight: CGFloat = 36
     /// Room for the traffic lights when the sidebar is hidden.
     static let trafficLightsWidth: CGFloat = 78
+    /// The terminal's and the right sidebar's buttons, in the window's other top corner.
+    static let trailingButtonsWidth: CGFloat = 52
     /// Smallest corner radius of the editor card; corners near the window's are concentric with it.
     static let cardCornerRadius: CGFloat = 10
     static let cardInset: CGFloat = 6
@@ -124,8 +126,23 @@ struct WorkspaceView: View {
                 RightSidebar(workspace: workspace)
                     .frame(width: shownRightSidebarWidth)
                     .overlay(alignment: .leading) { rightResizeHandle }
+                    // The outline is read while the sidebar slides in: its rows join in
+                    // where the sidebar is by then, not where it's going.
+                    .geometryGroup()
+                    // Below the title bar row, where the window's buttons are.
+                    .padding(.top, WorkspaceLayout.titleBarHeight)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+        }
+        // Over the editor's tab row or the right sidebar, whichever is in the corner, so
+        // that they stay in place when the sidebar comes and goes.
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 0) {
+                TerminalToggleButton(workspace: workspace)
+                RightSidebarToggleButton(workspace: workspace)
+            }
+            .frame(width: WorkspaceLayout.trailingButtonsWidth, height: WorkspaceLayout.titleBarHeight)
+            .padding(.trailing, WorkspaceLayout.cardInset + 4)
         }
         .ignoresSafeArea(.container, edges: .top)
         .overlay {

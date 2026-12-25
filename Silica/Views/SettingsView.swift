@@ -591,7 +591,7 @@ private struct WindowReader: NSViewRepresentable {
     }
 }
 
-private extension View {
+extension View {
     /// The capsule tabs treatment macOS 27 gives a picker, or plain segments before it.
     @ViewBuilder
     func tabsPickerStyle() -> some View {

@@ -212,7 +212,8 @@ private struct EditorPane: View {
     let pane: PaneLayout.PaneID
     let workspace: WorkspaceModel
     /// Whether the pane is in the window's top corner on that side, where its tab
-    /// row has the traffic lights, or the terminal's and the right sidebar's buttons, for company.
+    /// row has the traffic lights, or the terminal's and the right sidebar's buttons,
+    /// for company while there's no sidebar on that side.
     let isTopLeading: Bool
     let isTopTrailing: Bool
     /// The pane at a point in the panes' space, for a tab dragged over another pane.
@@ -235,15 +236,10 @@ private struct EditorPane: View {
                 if let buffer, let format = buffer.previewFormat, !workspace.showsChanges(buffer, in: pane) {
                     PreviewModeToggle(buffer: buffer, format: format, workspace: workspace, pane: pane)
                 }
-                // Last, so they stay in place whatever the tab has beside them.
-                if isTopTrailing {
-                    HStack(spacing: 0) {
-                        TerminalToggleButton(workspace: workspace)
-                        // In the right sidebar's own header while it's there.
-                        if !workspace.isRightSidebarVisible {
-                            RightSidebarToggleButton(workspace: workspace)
-                        }
-                    }
+                // Room for the buttons in the window's corner, which are over the right
+                // sidebar while it's there.
+                if isTopTrailing, !workspace.isRightSidebarVisible {
+                    Color.clear.frame(width: WorkspaceLayout.trailingButtonsWidth)
                 }
             }
             .padding(.trailing, 4)
@@ -486,6 +482,13 @@ private struct EditorTabBar: View {
                 if drag == nil, let active = workspace.activeTab(in: pane) {
                     proxy.scrollTo(active)
                 }
+            }
+            // A sidebar that comes or goes gives the bar its new width in one go, before the
+            // row is laid out in it, so the active tab is asked for again once it is.
+            .task(id: barWidth) {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, drag == nil, let active = workspace.activeTab(in: pane) else { return }
+                withAnimation(.snappy) { proxy.scrollTo(active) }
             }
             .onChange(of: workspace.tabs(in: pane)) { _, tabs in
                 tabWidths = tabWidths.filter { tabs.contains($0.key) }

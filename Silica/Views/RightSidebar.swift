@@ -1,19 +1,15 @@
 import SwiftUI
 
-/// The right sidebar: a header on the title bar row, then the outline of the file in
-/// the focused pane, or what there is to know about the file.
+/// The right sidebar, under the title bar row: a segmented control, then the outline
+/// of the file in the focused pane, or what there is to know about the file.
 struct RightSidebar: View {
     let workspace: WorkspaceModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .frame(height: WorkspaceLayout.titleBarHeight)
-                .padding(.leading, 12)
-                // Leaves the last button where it is over the editor while the
-                // sidebar is hidden, so that the same place shows and hides it.
-                .padding(.trailing, WorkspaceLayout.cardInset + 4)
-                .zIndex(1)
+            modePicker
+                .padding(.horizontal, WorkspaceLayout.cardInset)
+                .padding(.bottom, 8)
 
             Group {
                 switch workspace.rightSidebarMode {
@@ -38,31 +34,32 @@ struct RightSidebar: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 0) {
-            Text(workspace.rightSidebarMode == .outline ? "Outline" : "File Info")
-                .font(.headline)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            modeButton(.outline, "list.bullet.indent", "Outline")
-            modeButton(.info, "info.circle", "File Info")
-            RightSidebarToggleButton(workspace: workspace)
+    private var modePicker: some View {
+        Picker("Right Sidebar", selection: mode) {
+            Text("Outline").tag(WorkspaceModel.RightSidebarMode.outline)
+            Text("File Info").tag(WorkspaceModel.RightSidebarMode.info)
         }
-        .buttonStyle(.titleBarIcon)
-        .foregroundStyle(.secondary)
+        .tabsPickerStyle()
+        .fillsWidth()
+        .labelsHidden()
     }
 
-    private func modeButton(_ mode: WorkspaceModel.RightSidebarMode, _ symbol: String, _ title: String) -> some View {
-        let isOn = workspace.rightSidebarMode == mode
-        return Button {
-            workspace.showRightSidebar(mode)
-        } label: {
-            Image(systemName: symbol)
-                .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+    private var mode: Binding<WorkspaceModel.RightSidebarMode> {
+        Binding { workspace.rightSidebarMode } set: { workspace.showRightSidebar($0) }
+    }
+}
+
+private extension View {
+    /// Stretches the segments over the width there is. Before macOS 26 they keep their
+    /// own size, in the middle.
+    @ViewBuilder
+    func fillsWidth() -> some View {
+        if #available(macOS 26.0, *) {
+            buttonSizing(.flexible)
+                .frame(maxWidth: .infinity)
+        } else {
+            frame(maxWidth: .infinity)
         }
-        .help(title)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
