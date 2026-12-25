@@ -279,6 +279,7 @@ final class WorkspaceModel {
             return
         }
         showText(of: buffer)
+        if buffer.previewFormat == .markdown { buffer.preview?.revealHeading(atLine: item.line) }
         DispatchQueue.main.async { controller.goToSection(atLine: item.line) }
     }
 

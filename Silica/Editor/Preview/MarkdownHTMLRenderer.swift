@@ -9,7 +9,8 @@ import Markdown
 /// fenced code with Silica's syntax highlighter, and tags each block with
 /// `data-line` (its 1-based source line) so the preview can scroll to, and report,
 /// a position in the source. Mermaid sequence diagrams are drawn (see `SequenceDiagram`),
-/// and `[[wikilinks]]` are links (see `WikiLink`).
+/// `[[wikilinks]]` are links (see `WikiLink`), and block quotes that start with
+/// `[!NOTE]` are callouts (see `Callout`).
 nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     private(set) var result = ""
     private var usedAnchors: [String: Int] = [:]
@@ -20,13 +21,21 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     /// Lines with a `\[[`, which is there to be read, not followed. The parsed text no
     /// longer has the backslash.
     private var linesWithEscapedBrackets: Set<Int> = []
+    /// Likewise lines with a `\[!`, which doesn't make a callout.
+    private var linesWithEscapedMarkers: Set<Int> = []
+    /// Likewise lines with a `\[ ]` or `\[x]`, which doesn't make a task.
+    private var linesWithEscapedCheckboxes: Set<Int> = []
+    /// The next text starts with a `[ ]` that's been drawn as a checkbox.
+    private var skipsCheckbox = false
 
     static func render(_ markdown: String) -> String {
         var renderer = MarkdownHTMLRenderer()
-        if markdown.contains("\\[") {
+        if markdown.contains("\\[") || markdown.contains("[\\!") {
             let lines = markdown.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
-            for (index, line) in lines.enumerated() where line.contains("\\[[") || line.contains("[\\[") {
-                renderer.linesWithEscapedBrackets.insert(index + 1)
+            for (index, line) in lines.enumerated() {
+                if line.contains("\\[[") || line.contains("[\\[") { renderer.linesWithEscapedBrackets.insert(index + 1) }
+                if line.contains("\\[!") || line.contains("[\\!") { renderer.linesWithEscapedMarkers.insert(index + 1) }
+                if ["\\[ ]", "\\[x]", "\\[X]"].contains(where: line.contains) { renderer.linesWithEscapedCheckboxes.insert(index + 1) }
             }
         }
         renderer.visit(Document(parsing: markdown))
@@ -66,9 +75,58 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     }
 
     mutating func visitBlockQuote(_ blockQuote: BlockQuote) {
+        guard !visitCallout(blockQuote) else { return }
         result += "<blockquote\(line(blockQuote))>\n"
         descendInto(blockQuote)
         result += "</blockquote>\n"
+    }
+
+    /// Whether the quote is a callout, which is then drawn.
+    private mutating func visitCallout(_ blockQuote: BlockQuote) -> Bool {
+        // The quote's line, as a paragraph right above a table doesn't know its own.
+        guard let paragraph = blockQuote.child(at: 0) as? Paragraph,
+              let firstLine = (paragraph.range ?? blockQuote.range)?.lowerBound.line,
+              !linesWithEscapedMarkers.contains(firstLine) else { return false }
+        // The marker and the title are the paragraph's first line, the marker in plain text.
+        let inlines = Array(paragraph.children)
+        let titleLine = inlines.prefix { !($0 is SoftBreak || $0 is LineBreak) }
+        let plain = titleLine.prefix { $0 is Text }.compactMap { $0 as? Text }
+        guard let (callout, title) = Callout.parse(plain.map(\.string).joined()) else { return false }
+        let formattedTitle = titleLine.dropFirst(plain.count)
+        let opening = inlines.dropFirst(titleLine.count + 1)
+        let blocks = Array(blockQuote.children.dropFirst())
+
+        // With nothing under the title there's nothing to fold.
+        let folding = opening.isEmpty && blocks.isEmpty ? nil : callout.folding
+        let tag = folding == nil ? "div" : "details"
+        let titleTag = folding == nil ? "div" : "summary"
+        result += "<\(tag) class=\"callout \(callout.kind.color)\"\(line(blockQuote))\(folding == .open ? " open" : "")>"
+        result += "<\(titleTag) class=\"callout-title\">\(Self.icon(callout.kind.iconPath))<span>"
+        if title.isEmpty, formattedTitle.isEmpty {
+            result += Self.escape(callout.defaultTitle)
+        } else {
+            visitText(title, line: firstLine)
+            for child in formattedTitle { visit(child) }
+        }
+        result += "</span>"
+        if folding != nil { result += Self.icon("M6 3.5l4.5 4.5l-4.5 4.5", class: "chevron") }
+        result += "</\(titleTag)>\n"
+        if !opening.isEmpty || !blocks.isEmpty {
+            result += "<div class=\"callout-body\">\n"
+            if let first = opening.first {
+                result += "<p\(line(first))>"
+                for child in opening { visit(child) }
+                result += "</p>\n"
+            }
+            for block in blocks { visit(block) }
+            result += "</div>"
+        }
+        result += "</\(tag)>\n"
+        return true
+    }
+
+    private static func icon(_ path: String, class name: String = "icon") -> String {
+        "<svg class=\"\(name)\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"\(path)\"/></svg>"
     }
 
     mutating func visitCodeBlock(_ codeBlock: CodeBlock) {
@@ -108,7 +166,9 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     }
 
     mutating func visitListItem(_ listItem: ListItem) {
-        if let checkbox = listItem.checkbox {
+        let quoted = quotedCheckbox(of: listItem)
+        skipsCheckbox = quoted != nil
+        if let checkbox = listItem.checkbox ?? quoted {
             result += "<li class=\"task\"\(line(listItem))><input type=\"checkbox\" disabled"
             result += checkbox == .checked ? " checked" : ""
             result += " /> "
@@ -117,6 +177,19 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
         }
         descendInto(listItem)
         result += "</li>\n"
+    }
+
+    /// The checkbox of a task in a block quote or a callout. The parser finds one only
+    /// where nothing but spaces comes before the item, not a `>`.
+    private func quotedCheckbox(of listItem: ListItem) -> Checkbox? {
+        guard listItem.checkbox == nil, let text = (listItem.child(at: 0) as? Paragraph)?.child(at: 0) as? Text,
+              let line = listItem.range?.lowerBound.line, !linesWithEscapedCheckboxes.contains(line),
+              sequence(first: listItem as Markup, next: \.parent).contains(where: { $0 is BlockQuote }) else { return nil }
+        return switch text.string.prefix(4) {
+        case "[ ] ": .unchecked
+        case "[x] ", "[X] ": .checked
+        default: nil
+        }
     }
 
     // MARK: Tables
@@ -174,12 +247,17 @@ nonisolated struct MarkdownHTMLRenderer: MarkupWalker {
     // MARK: Inlines
 
     mutating func visitText(_ text: Text) {
-        guard !isInLink, text.string.contains("[["),
-              text.range.map({ !linesWithEscapedBrackets.contains($0.lowerBound.line) }) ?? true else {
-            result += Self.escape(text.string)
+        let string = skipsCheckbox ? String(text.string.dropFirst(4)) : text.string
+        skipsCheckbox = false
+        visitText(string, line: text.range?.lowerBound.line)
+    }
+
+    private mutating func visitText(_ text: String, line: Int?) {
+        guard !isInLink, text.contains("[["), line.map({ !linesWithEscapedBrackets.contains($0) }) ?? true else {
+            result += Self.escape(text)
             return
         }
-        for piece in WikiLink.pieces(of: text.string) {
+        for piece in WikiLink.pieces(of: text) {
             switch piece {
             case .text(let string):
                 result += Self.escape(string)

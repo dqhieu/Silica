@@ -45,6 +45,7 @@
             "Editor/Outline/OutlineScanner.swift",
             "Editor/Outline/OutlineStatementScanner.swift",
             "Editor/Preview/CSVTable.swift",
+            "Editor/Preview/Callout.swift",
             "Editor/Preview/SequenceDiagram.swift",
             "Editor/Preview/WikiLink.swift",
             "Editor/Syntax/SyntaxColoring.swift",

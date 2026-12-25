@@ -162,6 +162,13 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript("silica.goToLine(\(line))", in: nil, in: .defaultClient) { _ in }
     }
 
+    /// Opens the callouts that the heading at `line` is folded away in, for an editor
+    /// beside the preview that's about to go there. `scroll(toLine:)` does so itself.
+    func revealHeading(atLine line: Int) {
+        guard isPageLoaded else { return }
+        webView.evaluateJavaScript("silica.revealHeading(\(line))", in: nil, in: .defaultClient) { _ in }
+    }
+
     /// Hands the page's scroll messages on. The web view keeps its message handlers
     /// alive, and the preview keeps the web view: this breaks the circle.
     private final class ScrollMessageHandler: NSObject, WKScriptMessageHandler {
@@ -348,7 +355,7 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
             if let fragment = url.fragment, path == baseURL.path(percentEncoded: false) || path == fileURL.path(percentEncoded: false) {
                 // An #anchor in this document.
                 let id = fragment.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-                webView.evaluateJavaScript("document.getElementById('\(id)')?.scrollIntoView()", in: nil, in: .defaultClient) { _ in }
+                webView.evaluateJavaScript("{ const target = document.getElementById('\(id)'); silica.reveal(target); target?.scrollIntoView(); }", in: nil, in: .defaultClient) { _ in }
                 return
             }
             let target = URL(filePath: path)
@@ -416,6 +423,24 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         return (light, dark)
     }
 
+    private static let calloutColors: (light: String, dark: String) = {
+        var light = "", dark = ""
+        for color in Callout.Color.allCases {
+            let pair = switch color {
+            case .blue: ("9, 105, 218", "88, 166, 255")
+            case .green: ("26, 127, 55", "63, 185, 80")
+            case .purple: ("130, 80, 223", "171, 125, 248")
+            case .amber: ("154, 103, 0", "210, 153, 34")
+            case .red: ("207, 34, 46", "248, 81, 73")
+            case .teal: ("0, 118, 130", "76, 190, 200")
+            case .gray: ("110, 110, 115", "160, 160, 166")
+            }
+            light += ".callout.\(color) { --color: \(pair.0); }\n"
+            dark += ".callout.\(color) { --color: \(pair.1); }\n"
+        }
+        return (light, dark)
+    }()
+
     private static var css: String {
         let size = Int(EditorSettings.shared.fontSize) + 1
         // Code in the editor's font, when one is chosen in Settings.
@@ -442,6 +467,22 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         :not(pre) > code { padding: 0.15em 0.35em; border-radius: 4px; background: rgba(128, 128, 128, 0.14); }
         pre { padding: 12px 14px; border-radius: 8px; background: rgba(128, 128, 128, 0.10); overflow-x: auto; line-height: 1.45; }
         blockquote { margin-left: 0; padding: 0 1em; border-left: 3px solid rgba(128, 128, 128, 0.35); color: rgba(0, 0, 0, 0.6); }
+        /* Callouts: `> [!NOTE]`. */
+        .callout { --color: 110, 110, 115; margin: 0 0 1em; padding: 10px 14px; border-radius: 8px; background: rgba(var(--color), 0.09); }
+        \(calloutColors.light)
+        .callout-title { display: flex; align-items: flex-start; gap: 0.5em; color: rgb(var(--color)); font-weight: 600; }
+        .callout-title > span { min-width: 0; overflow-wrap: anywhere; }
+        /* As high as a line of the title, which may have several. */
+        .callout-title > svg { flex: none; width: 1.1em; height: 1.6em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+        .callout-title > .chevron { width: 0.8em; }
+        summary.callout-title { list-style: none; cursor: default; -webkit-user-select: none; user-select: none; }
+        summary.callout-title::-webkit-details-marker { display: none; }
+        summary.callout-title:focus { outline: none; }
+        summary.callout-title:focus-visible { outline: 2px solid rgba(var(--color), 0.5); outline-offset: 3px; border-radius: 4px; }
+        details[open] > .callout-title > .chevron { rotate: 90deg; }
+        .callout-body { margin-top: 0.35em; }
+        .callout-body > :first-child { margin-top: 0; }
+        .callout-body > :last-child { margin-bottom: 0; }
         ul, ol { padding-left: 1.6em; }
         li > p { margin: 0 0 0.4em; }
         li.task { list-style: none; margin-left: -1.3em; }
@@ -491,6 +532,8 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
           body { color: rgba(255, 255, 255, 0.88); }
           a { color: \(hex(link.dark)); }
           blockquote { color: rgba(255, 255, 255, 0.6); }
+          .callout { --color: 160, 160, 166; background: rgba(var(--color), 0.13); }
+          \(calloutColors.dark)
           .csv th { background: rgba(44, 44, 46, 0.94); }
           .note { color: rgba(255, 255, 255, 0.5); }
           .diagram {
@@ -510,13 +553,26 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
     /// Runs in Silica's own script world, not the document's.
     private static let script = """
     window.silica = {
-      blocks() { return Array.from(document.querySelectorAll('[data-line]')); },
+      // Without those folded away in a callout or another <details>, which are nowhere
+      // on the page.
+      blocks() {
+        const isFolded = document.querySelector('details:not([open])') !== null;
+        return Array.from(document.querySelectorAll(isFolded ? `[data-line]:not(${this.folded}, ${this.folded} *)` : '[data-line]'));
+      },
+      folded: 'details:not([open]) > :not(summary:first-of-type)',
+      // Opens what an element is folded away in.
+      reveal(element) {
+        for (let el = element?.parentElement; el; el = el.parentElement) { if (el.localName === 'details') el.open = true; }
+      },
+      // A heading is somewhere to go to, even one that's folded away.
+      revealHeading(line) { this.reveal(document.querySelector(`:is(h1, h2, h3, h4, h5, h6)[data-line="${line}"]`)); },
       // A CSV table's header row stays at the top, over the rows scrolled under it.
       headerHeight() {
         const header = document.querySelector('.csv thead');
         return header ? header.getBoundingClientRect().height : 0;
       },
       scrollToLine(line) {
+        this.revealHeading(line);
         let target = null;
         const blocks = this.blocks();
         for (const el of blocks) { if (+el.dataset.line <= line) target = el; else break; }
@@ -600,6 +656,23 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         this.report();
       },
 
+      // Whether each <details> is open in the source, whatever has been clicked since.
+      written: new WeakMap(),
+      noteFolds(root) {
+        for (const el of root.querySelectorAll('details')) { if (!this.written.has(el)) this.written.set(el, el.open); }
+      },
+      // Folds what's in a new block as in the old one it takes the place of, except
+      // where the source now says otherwise.
+      keepFolds(from, to) {
+        const details = node => node.nodeType === Node.ELEMENT_NODE
+          ? [...(node.localName === 'details' ? [node] : []), ...node.querySelectorAll('details')] : [];
+        const old = details(from), fresh = details(to);
+        fresh.forEach((el, i) => {
+          const written = this.written.get(el);
+          el.open = old.length === fresh.length && this.written.get(old[i]) === written ? old[i].open : written;
+        });
+      },
+
       // Puts in the blocks that differ, and leaves the ones before and after them.
       update(body, css) {
         const style = document.querySelector('head > style');
@@ -607,11 +680,13 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         const article = document.querySelector('article');
         const template = document.createElement('template');
         template.innerHTML = body;
+        this.noteFolds(template.content);
         const old = Array.from(article.childNodes), fresh = Array.from(template.content.childNodes);
         const lined = node => node.nodeType === Node.ELEMENT_NODE
           ? [node, ...node.querySelectorAll('[data-line]')].filter(el => el.dataset.line) : [];
         // The same but for its place in the source, which the old one takes on.
         const matches = (a, b) => {
+          this.keepFolds(a, b);
           const from = lined(b), to = lined(a);
           if (from.length !== to.length) return false;
           const lines = to.map(el => el.dataset.line);
@@ -624,12 +699,19 @@ final class DocumentPreview: NSObject, WKNavigationDelegate {
         const shared = Math.min(old.length, fresh.length);
         while (start < shared && matches(old[start], fresh[start])) start++;
         while (end < shared - start && matches(old[old.length - 1 - end], fresh[fresh.length - 1 - end])) end++;
+        // Blocks that were edited, and not added or removed.
+        if (old.length === fresh.length) {
+          for (let i = start; i < old.length - end; i++) this.keepFolds(old[i], fresh[i]);
+        }
         const next = old[old.length - end] ?? null;
         for (const node of old.slice(start, old.length - end)) node.remove();
         for (const node of fresh.slice(start, fresh.length - end)) article.insertBefore(node, next);
         this.settle();
       }
     };
+    silica.noteFolds(document);
+    // Folding moves everything below it. The event doesn't bubble.
+    document.addEventListener('toggle', () => { silica.topPlace = silica.placeAt(window.scrollY); }, true);
     window.addEventListener('scroll', () => silica.didScroll(), { passive: true });
     window.addEventListener('resize', () => silica.didResize());
     """

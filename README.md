@@ -68,6 +68,10 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
 - **Wikilinks.** Click a `[[note]]`, `[[note#Heading]]` or `[[note|text]]` in a Markdown
   preview to go to that file, wherever it is in the project. It takes the place of the
   tab you're in, as a preview; Settings › Editor can open a new tab or the editor instead.
+- **Callouts.** GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and
+  `[!CAUTION]`) and Obsidian's callouts show in color with an icon in a Markdown preview.
+  `> [!NOTE] Title` gives one a title of its own, and with `[!NOTE]+` or `[!NOTE]-` it
+  folds with a click, and starts open or closed.
 - **CSV preview.** See `.csv` and `.tsv` files as a table.
 - **HTML preview.** `.html` files render as in a browser, with their styles, images
   and scripts, and with your unsaved changes.
