@@ -988,11 +988,19 @@ private struct BufferView: View {
         { [workspace, buffer, pane] in workspace.buffer(in: pane) === buffer }
     }
 
-    /// The same, for the preview and the changes, which only one of the panes
-    /// with the file open shows.
-    private var isAuxiliaryHost: () -> Bool {
+    /// The same, for the changes, which only one of the panes with the file open shows.
+    private var isChangesHost: () -> Bool {
         { [workspace, buffer, pane] in
             workspace.buffer(in: pane) === buffer && workspace.hostsAuxiliaryView(of: buffer, in: pane)
+        }
+    }
+
+    /// The same, for the preview, which has a host of its own in each `mode`. On a
+    /// switch between them the one on its way out is updated once more, after the new
+    /// one has the preview: it would take it back, and out of the window with it.
+    private func isPreviewHost(in mode: EditorBuffer.ViewMode) -> () -> Bool {
+        { [workspace, buffer, pane] in
+            workspace.buffer(in: pane) === buffer && workspace.viewMode(of: buffer, in: pane) == mode
         }
     }
 
@@ -1002,7 +1010,7 @@ private struct BufferView: View {
 
     var body: some View {
         if workspace.showsChanges(buffer, in: pane), let changes = buffer.changesPreview {
-            GitDiffHost(preview: changes, isCurrent: isAuxiliaryHost)
+            GitDiffHost(preview: changes, isCurrent: isChangesHost)
         } else {
             content
         }
@@ -1014,7 +1022,7 @@ private struct BufferView: View {
         case .text(let first):
             let mode = workspace.viewMode(of: buffer, in: pane)
             if mode == .preview, let preview = buffer.preview {
-                PreviewHost(preview: preview, takesFocus: takesFocus, isCurrent: isAuxiliaryHost)
+                PreviewHost(preview: preview, takesFocus: takesFocus, isCurrent: isPreviewHost(in: .preview))
             } else {
                 // The pane's own editor on the text, which other panes may show too.
                 let controller = buffer.editor(in: pane) ?? first
@@ -1045,7 +1053,7 @@ private struct BufferView: View {
                     }
                 } preview: {
                     if let preview {
-                        SyncedPreview(preview: preview, controller: controller, isCurrent: isAuxiliaryHost)
+                        SyncedPreview(preview: preview, controller: controller, isCurrent: isPreviewHost(in: .sideBySide))
                     }
                 }
             }
