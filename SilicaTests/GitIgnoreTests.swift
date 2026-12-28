@@ -275,3 +275,28 @@ struct FileNodeIgnoreTests {
         #expect(node(".github", in: FileNode(root: scratch.url("outside")))?.isDimmed == true)
     }
 }
+
+/// Some editors, Notepad on Windows among them, start a UTF-8 file with a byte order
+/// mark. Git skips it, so the first rule still applies.
+@Suite("GitIgnoreFile: a file saved with a byte order mark")
+struct GitIgnoreByteOrderMarkTests {
+    @Test func theFirstRuleOfAGitignoreStillApplies() throws {
+        let scratch = try ScratchFolder()
+        defer { scratch.remove() }
+        try scratch.file(".gitignore", "\u{FEFF}build/\n*.log\n")
+
+        let rules = try #require(GitIgnoreFile(base: "", url: scratch.url.appending(path: ".gitignore")))
+        #expect(rules.decision(for: "build", isDirectory: true) == true)
+        #expect(rules.decision(for: "server.log", isDirectory: false) == true)
+    }
+
+    @Test func theFirstRuleOfInfoExcludeStillApplies() throws {
+        let scratch = try ScratchFolder()
+        defer { scratch.remove() }
+        try scratch.repository("repository")
+        try scratch.file("repository/.git/info/exclude", "\u{FEFF}notes.md\n")
+
+        let rules = GitIgnoreStack.project(at: scratch.url("repository"))
+        #expect(rules.isIgnored("notes.md", isDirectory: false))
+    }
+}
