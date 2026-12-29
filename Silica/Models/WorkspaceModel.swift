@@ -277,7 +277,7 @@ final class WorkspaceModel {
         withAnimation(.snappy) { isRightSidebarVisible.toggle() }
     }
 
-    /// Outline and File Info in the View menu.
+    /// File Info and Outline in the View menu.
     func showRightSidebar(_ mode: RightSidebarMode) {
         if !isRightSidebarVisible { toggleRightSidebar() }
         rightSidebarMode = mode
