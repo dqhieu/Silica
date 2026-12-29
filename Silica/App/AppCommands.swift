@@ -10,7 +10,7 @@ struct AppCommands: Commands {
     private var isProject: Bool { workspace?.isProject == true }
     @ObservedObject private var updater = AppUpdater.shared
 
-    private var recents: RecentProjectsStore { .shared }
+    private var recents: RecentsStore { .shared }
     private var settings: EditorSettings { .shared }
     private var keybinds: MenuKeybinds {
         MenuKeybinds(settings: .shared, terminalHasFocus: workspace?.terminal?.isFocused == true)
@@ -66,12 +66,12 @@ struct AppCommands: Commands {
                 .keybindShortcut(for: .open, keybinds)
 
             Menu("Open Recent") {
-                ForEach(recents.projects) { project in
-                    Button(project.name) { opener.open(project) }
+                ForEach(recents.items) { item in
+                    Button(item.name) { opener.open(item) }
                 }
                 Divider()
                 Button("Clear Menu") { recents.clear() }
-                    .disabled(recents.projects.isEmpty)
+                    .disabled(recents.items.isEmpty)
             }
 
             Divider()

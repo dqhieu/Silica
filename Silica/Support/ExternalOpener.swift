@@ -30,7 +30,7 @@ final class ExternalOpener {
     /// Requests that came in before any window could open others (at launch).
     private var queued: [URL] = []
     /// Files to open once their project's window has loaded.
-    private var pendingFiles: [RecentProject.ID: [URL]] = [:]
+    private var pendingFiles: [RecentItem.ID: [URL]] = [:]
     /// What windows without a project are to show once they have loaded: these files,
     /// or a new one if there are none.
     private var pendingFileWindows: [UUID: [URL]] = [:]
@@ -55,7 +55,7 @@ final class ExternalOpener {
 
     /// Called by a project window once its workspace has loaded; opens the files
     /// that were waiting for it.
-    func workspaceDidOpen(_ workspace: WorkspaceModel, projectID: RecentProject.ID) {
+    func workspaceDidOpen(_ workspace: WorkspaceModel, projectID: RecentItem.ID) {
         note(workspace)
         for url in pendingFiles.removeValue(forKey: projectID) ?? [] {
             open(url, in: workspace)
@@ -110,6 +110,7 @@ final class ExternalOpener {
         // it may have unsaved edits.
         if let (workspace, tab) = fileWindow(showing: url) {
             workspace.open(tab)
+            _ = try? RecentsStore.shared.register(tab, isFile: true)
             workspace.window?.makeKeyAndOrderFront(nil)
             return true
         }
@@ -120,12 +121,12 @@ final class ExternalOpener {
         }
         let folder = ProjectLocator.projectFolder(
             for: url,
-            recents: RecentProjectsStore.shared.projects.map { URL(filePath: $0.path, directoryHint: .isDirectory) },
+            recents: RecentsStore.shared.projects.map { URL(filePath: $0.path, directoryHint: .isDirectory) },
             home: URL(filePath: RealHome.path, directoryHint: .isDirectory)
         )
         guard let folder else { return false }
         do {
-            let project = try RecentProjectsStore.shared.register(folder)
+            let project = try RecentsStore.shared.register(folder)
             pendingFiles[project.id, default: []].append(url)
             openWindow(id: WindowID.workspace, value: project.id)
         } catch {

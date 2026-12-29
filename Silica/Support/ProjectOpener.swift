@@ -5,7 +5,7 @@ import SwiftUI
 struct ProjectOpener {
     let openWindow: OpenWindowAction
 
-    private var store: RecentProjectsStore { .shared }
+    private var store: RecentsStore { .shared }
 
     /// The Open panel: a folder opens as a project; files open in the project they
     /// belong to, or on their own (see `ExternalOpener`).
@@ -31,22 +31,28 @@ struct ProjectOpener {
         }
     }
 
-    func open(_ project: RecentProject) {
+    /// From the recents: a project in its window, a file as from Finder.
+    func open(_ item: RecentItem) {
         do {
-            let url = try store.resolveURL(for: project.id)
+            let url = try store.resolveURL(for: item.id)
             guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            store.markOpened(project.id)
-            openWindow(id: WindowID.workspace, value: project.id)
+            store.markOpened(item.id)
+            if item.isFile {
+                ExternalOpener.shared.openWindow = openWindow
+                ExternalOpener.shared.open([url])
+            } else {
+                openWindow(id: WindowID.workspace, value: item.id)
+            }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "“\(project.name)” couldn’t be opened."
+            alert.messageText = "“\(item.name)” couldn’t be opened."
             alert.informativeText = "It may have been moved, renamed or deleted."
             alert.addButton(withTitle: "Remove from Recents")
             alert.addButton(withTitle: "Cancel")
             if alert.runModal() == .alertFirstButtonReturn {
-                store.remove(project.id)
+                store.remove(item.id)
             }
         }
     }

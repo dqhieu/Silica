@@ -5,7 +5,7 @@ import SwiftUI
 /// window without a project is for, then shows the editor.
 struct WorkspaceWindow: View {
     enum Content {
-        case project(RecentProject.ID?)
+        case project(RecentItem.ID?)
         case files(UUID?)
     }
 
@@ -60,7 +60,7 @@ struct WorkspaceWindow: View {
 
     private func load() {
         guard workspace == nil else { return }
-        let projectID: RecentProject.ID
+        let projectID: RecentItem.ID
         switch content {
         case .project(let id?):
             projectID = id
@@ -73,7 +73,7 @@ struct WorkspaceWindow: View {
             return
         }
         do {
-            let url = try RecentProjectsStore.shared.resolveURL(for: projectID)
+            let url = try RecentsStore.shared.resolveURL(for: projectID)
             let workspace = WorkspaceModel(rootURL: url)
             self.workspace = workspace
             ExternalOpener.shared.workspaceDidOpen(workspace, projectID: projectID)

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// State for one window: the open editor tabs and, in a project's window, its explorer
 /// tree. A window for single files and quick notes has no project: no tree, no search,
-/// no git, and nothing about it is remembered.
+/// no git, and only its files are remembered, in the recents.
 @Observable
 final class WorkspaceModel {
     /// The project's folder; `nil` in a window without a project.
@@ -1142,10 +1142,15 @@ final class WorkspaceModel {
     }
 
     /// Without a project folder to watch, keeps an eye on the open files alone: their
-    /// folder may be the home folder, or one as busy.
+    /// folder may be the home folder, or one as busy. Those just opened, or notes just
+    /// saved, go in the recents, where a project's files have their project instead.
     private func watchOpenFiles() {
-        let files = Set(openTabs.filter { !$0.isUntitled })
+        let tabs = openTabs.filter { !$0.isUntitled }
+        let files = Set(tabs)
         guard files != watchedFiles else { return }
+        for file in tabs where !watchedFiles.contains(file) {
+            _ = try? RecentsStore.shared.register(file, isFile: true)
+        }
         watchedFiles = files
         watcher?.stop()
         watcher = files.isEmpty ? nil : ProjectWatcher(files: Array(files)) { [weak self] in

@@ -68,7 +68,7 @@
             "Models/ProjectReplace.swift",
             "Models/ProjectSearchModel.swift",
             "Models/QuickOpenModel.swift",
-            "Models/RecentProjectsStore.swift",
+            "Models/RecentsStore.swift",
             "Models/TextFile.swift",
             "Models/TreeSelection.swift",
             "Support/ProjectLocator.swift",

@@ -46,7 +46,7 @@ struct SilicaApp: App {
         .restorationBehavior(.disabled)
         .handlesExternalEvents(matching: [])
 
-        WindowGroup("Workspace", id: WindowID.workspace, for: RecentProject.ID.self) { $projectID in
+        WindowGroup("Workspace", id: WindowID.workspace, for: RecentItem.ID.self) { $projectID in
             WorkspaceWindow(content: .project(projectID))
         }
         .defaultSize(width: 1180, height: 760)

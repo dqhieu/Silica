@@ -100,10 +100,10 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   a file's path to open the file in a tab, at the line a compiler or a search
   printed after it.
 - **Picks up where you left off.** Projects reopen their tabs, and recent projects
-  are on the welcome window.
+  and files are on the welcome window.
 - **Single files and quick notes.** A file that isn't in an open project or a git
-  repository opens in a small window of its own, without a file tree, and leaves its
-  folder out of the recent projects. New File works with no project open too: the note
+  repository opens in a small window of its own, without a file tree, and is
+  listed in the recents by itself. New File works with no project open too: the note
   asks where to go when you save it.
 - **Works with Finder.** Use Open With or drop files on the Dock icon. Drag a file or
   folder out of the sidebar, or the project's folder icon from beside its name, to
