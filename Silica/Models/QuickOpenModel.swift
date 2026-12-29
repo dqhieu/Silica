@@ -17,7 +17,9 @@ struct QuickOpenResult: Identifiable {
 final class QuickOpenModel {
     static let resultLimit = 60
 
-    let rootURL: URL
+    /// `nil` in a window without a project: no files are listed, and it's only for
+    /// Go to Line.
+    let rootURL: URL?
 
     var query = "" {
         didSet {
@@ -37,7 +39,7 @@ final class QuickOpenModel {
     /// Most recently opened files first.
     @ObservationIgnored private(set) var recentFiles: [URL] = []
 
-    init(rootURL: URL) {
+    init(rootURL: URL?) {
         self.rootURL = rootURL
     }
 
@@ -140,7 +142,7 @@ final class QuickOpenModel {
     /// Recently opened files the index left out (e.g. gitignored), so they can still
     /// be found again, as in VS Code.
     private func ignoredRecentItems() -> [QuickOpenItem] {
-        let rootPath = rootURL.path(percentEncoded: false).trimmingTrailingSlash
+        guard let rootPath = rootURL?.path(percentEncoded: false).trimmingTrailingSlash else { return [] }
         return recentFiles.compactMap { url in
             guard !indexedURLs.contains(url) else { return nil }
             let path = url.path(percentEncoded: false)
@@ -152,9 +154,9 @@ final class QuickOpenModel {
     // MARK: Index
 
     private func reindex(activeFile: URL?) {
+        guard let root = rootURL else { return }
         indexTask?.cancel()
         isIndexing = true
-        let root = rootURL
         indexTask = Task { [weak self] in
             let items = await Task.detached(priority: .userInitiated) {
                 ProjectFileIndex.scan(root: root)

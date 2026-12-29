@@ -54,7 +54,8 @@ final class GitModel {
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored var onFailure: ((Failure) -> Void)?
 
-    @ObservationIgnored private let rootURL: URL
+    /// `nil` in a window without a project, where there's never a repository.
+    @ObservationIgnored private let rootURL: URL?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// The project changed again while git was running.
     @ObservationIgnored private var isStale = false
@@ -75,8 +76,9 @@ final class GitModel {
 
     var isRepository: Bool { snapshot != nil }
 
-    init(rootURL: URL) {
+    init(rootURL: URL?) {
         self.rootURL = rootURL
+        guard rootURL != nil else { return }
         refresh()
         fetchTask = Task { [weak self] in
             // Soon after the project opens, then every few minutes.
@@ -129,9 +131,8 @@ final class GitModel {
     /// and Push, which do the same, wait for it.
     private func fetchQuietly() {
         guard EditorSettings.shared.fetchesAutomatically, NSApp.isActive, canFetch,
-              snapshot?.pending == nil, let branch = snapshot?.branch else { return }
+              snapshot?.pending == nil, let branch = snapshot?.branch, let root = rootURL else { return }
         isFetchingQuietly = true
-        let root = rootURL
         let remote = branch.upstream == nil ? branch.remote : nil
         let cancellation = GitCancellation()
         quietFetchCancellation = cancellation
@@ -167,11 +168,11 @@ final class GitModel {
     /// checkout) costs one run. Only one git runs at a time; changes that arrive
     /// meanwhile are picked up by a second run after it.
     func refresh() {
+        guard let root = rootURL else { return }
         guard refreshTask == nil else {
             isStale = true
             return
         }
-        let root = rootURL
         refreshTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             while true {
@@ -199,7 +200,7 @@ final class GitModel {
 
     /// Reads who last changed each line of a file, off the main actor.
     func blame(of path: String) async -> [GitBlameLine] {
-        let root = rootURL
+        guard let root = rootURL else { return [] }
         return await Task.detached(priority: .utility) { GitHistory.blame(of: path, root: root) }.value
     }
 
@@ -222,8 +223,7 @@ final class GitModel {
 
     func expand(_ commit: GitCommit) {
         expandedCommits.insert(commit.hash)
-        guard commitFiles[commit.hash] == nil else { return }
-        let root = rootURL
+        guard commitFiles[commit.hash] == nil, let root = rootURL else { return }
         let hash = commit.hash
         Task { [weak self] in
             let files = await Task.detached(priority: .userInitiated) { GitHistory.files(of: hash, root: root) }.value
@@ -241,12 +241,11 @@ final class GitModel {
         guard key != historyKey else { return }
         historyKey = key
         historyTask?.cancel()
-        guard key.head != nil else {
+        guard key.head != nil, let root = rootURL else {
             history = []
             lastCommits = []
             return
         }
-        let root = rootURL
         let limit = historyLimit
         let isAhead = (key.ahead ?? 0) > 0
         let file = historyFile
@@ -487,6 +486,7 @@ final class GitModel {
         _ operation: GitOperation, as activity: Activity, failure title: String, reportsFailure: Bool = true,
         onSuccess: (() -> Void)? = nil
     ) {
+        guard let root = rootURL else { return }
         guard self.activity == nil else {
             // Not dropped without a word: this was asked for, perhaps in a sheet
             // that was up while something else began.
@@ -494,7 +494,6 @@ final class GitModel {
             return
         }
         self.activity = activity
-        let root = rootURL
         let cancellation = GitCancellation()
         self.cancellation = cancellation
         Task { [weak self] in

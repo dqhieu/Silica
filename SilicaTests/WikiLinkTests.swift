@@ -50,7 +50,9 @@ struct WikiLinkTests {
     // MARK: Finding the file
 
     /// The project-relative path of the file a link in `document` leads to.
-    private func find(_ content: String, from document: String = "index.md", among files: [String]) throws -> String? {
+    private func find(
+        _ content: String, from document: String = "index.md", among files: [String], inProject: Bool = true
+    ) throws -> String? {
         // By its real path, as the project's files are listed: /var is a link to /private/var.
         let temporary = try #require(URL.temporaryDirectory.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
         let root = URL(filePath: temporary).appending(path: "WikiLinkTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -61,8 +63,15 @@ struct WikiLinkTests {
             try Data().write(to: url)
         }
         let link = try #require(WikiLink(content))
-        let found = link.file(from: root.appending(path: document), in: root)
+        let found = link.file(from: root.appending(path: document), in: inProject ? root : nil)
         return found.map { String($0.path(percentEncoded: false).dropFirst(root.path(percentEncoded: false).count)) }
+    }
+
+    @Test func withoutAProjectOnlyThePathFromTheDocumentCounts() throws {
+        #expect(try find("note", among: ["note.md"], inProject: false) == "note.md")
+        #expect(try find("../note", from: "a/b.md", among: ["note.md", "a/b.md"], inProject: false) == "note.md")
+        #expect(try find("note", among: ["a/note.md"], inProject: false) == nil)
+        #expect(try find("/note", among: ["note.md"], inProject: false) == nil)
     }
 
     @Test func findsAFileWithOrWithoutItsExtension() throws {

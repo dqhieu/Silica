@@ -3,11 +3,15 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// State for one open project window: the explorer tree and the open editor tabs.
+/// State for one window: the open editor tabs and, in a project's window, its explorer
+/// tree. A window for single files and quick notes has no project: no tree, no search,
+/// no git, and nothing about it is remembered.
 @Observable
 final class WorkspaceModel {
-    let rootURL: URL
-    let root: FileNode
+    /// The project's folder; `nil` in a window without a project.
+    let rootURL: URL?
+    let root: FileNode?
+    var isProject: Bool { rootURL != nil }
 
     var selection: URL?
     /// The last file asked to be shown in the tree; `revealCount` changes on every
@@ -53,6 +57,7 @@ final class WorkspaceModel {
             // A pane that lost a file's tab has no more use for its editor on it.
             for (url, buffer) in buffers { buffer.keepEditors(in: panes(holding: url)) }
             showPreferredViews()
+            if !isProject { watchOpenFiles() }
         }
     }
     /// The pane that menu commands act on and files open in: the one last clicked
@@ -78,6 +83,8 @@ final class WorkspaceModel {
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var isAccessingScope: Bool
     @ObservationIgnored private var watcher: ProjectWatcher?
+    /// Without a project, the files `watcher` watches: those open in tabs.
+    @ObservationIgnored private var watchedFiles: Set<URL> = []
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored private var isRestoringSession = false
     @ObservationIgnored private var sessionSaveTask: Task<Void, Never>?
@@ -85,7 +92,8 @@ final class WorkspaceModel {
     /// Where the last Save As put its file, for closing a tab that was saved on the way.
     @ObservationIgnored private var savedAsURL: URL?
 
-    var name: String { root.name }
+    /// What the window is called: the project, or the file it shows.
+    var name: String { root?.name ?? activeBuffer?.name ?? "Untitled" }
 
     /// The open files, pane by pane in reading order; one that several panes have
     /// a tab for is here once.
@@ -107,13 +115,23 @@ final class WorkspaceModel {
         buffers.values.contains { $0.needsSaving }
     }
 
-    init(rootURL: URL) {
+    /// Opens a project, or with no folder, a window for files on their own.
+    init(rootURL: URL?) {
         self.rootURL = rootURL
-        self.isAccessingScope = rootURL.startAccessingSecurityScopedResource()
-        self.root = FileNode(root: rootURL)
+        self.isAccessingScope = rootURL?.startAccessingSecurityScopedResource() ?? false
+        self.root = rootURL.map { FileNode(root: $0) }
         self.quickOpen = QuickOpenModel(rootURL: rootURL)
         self.search = ProjectSearchModel(rootURL: rootURL)
         self.git = GitModel(rootURL: rootURL)
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveSession() }
+        }
+        guard let rootURL, let root else {
+            isSidebarVisible = false
+            return
+        }
         root.isExpanded = true
         root.loadChildrenIfNeeded()
         search.unsavedTexts = { [weak self] in
@@ -140,11 +158,6 @@ final class WorkspaceModel {
             self?.present(failure)
         }
         restoreSession()
-        terminationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSession() }
-        }
     }
 
     func close() {
@@ -163,7 +176,7 @@ final class WorkspaceModel {
         terminals = []
         terminal = nil
         if isAccessingScope {
-            rootURL.stopAccessingSecurityScopedResource()
+            rootURL?.stopAccessingSecurityScopedResource()
             isAccessingScope = false
         }
     }
@@ -247,6 +260,7 @@ final class WorkspaceModel {
     }
 
     func toggleSidebar() {
+        guard isProject else { return }
         withAnimation(.snappy) { isSidebarVisible.toggle() }
     }
 
@@ -381,7 +395,7 @@ final class WorkspaceModel {
     /// Starts a terminal in a new last tab, and makes it the one the card shows.
     @discardableResult
     private func makeTerminal() -> TerminalSession {
-        let terminal = TerminalSession(directory: rootURL)
+        let terminal = TerminalSession(directory: terminalDirectory)
         // The shell was exited, with "exit" or ⌃D.
         terminal.onExit = { [weak self, weak terminal] in
             if let terminal { self?.closeTerminal(terminal) }
@@ -395,6 +409,14 @@ final class WorkspaceModel {
         terminals.append(terminal)
         self.terminal = terminal
         return terminal
+    }
+
+    /// Where a new shell starts: the project's folder or, without one, the folder of
+    /// the file on show.
+    private var terminalDirectory: URL {
+        if let rootURL { return rootURL }
+        if let activeTab, !activeTab.isUntitled { return activeTab.deletingLastPathComponent() }
+        return URL(filePath: RealHome.path, directoryHint: .isDirectory)
     }
 
     private func focusEditor() {
@@ -421,6 +443,7 @@ final class WorkspaceModel {
     }
 
     func showExplorer() {
+        guard isProject else { return }
         if !isSidebarVisible { toggleSidebar() }
         sidebarMode = .explorer
     }
@@ -816,12 +839,14 @@ final class WorkspaceModel {
 
     /// The file at `path` from the project root, as the tree's rows name it.
     func url(forRelativePath path: String) -> URL {
+        guard let rootURL else { return URL(filePath: path, directoryHint: .notDirectory) }
         let rootPath = rootURL.path(percentEncoded: false).trimmingTrailingSlash
         return URL(filePath: rootPath + "/" + path, directoryHint: .notDirectory)
     }
 
     /// Find in Project: shows the search sidebar and focuses its field.
     func showSearch() {
+        guard isProject else { return }
         if !isSidebarVisible { toggleSidebar() }
         sidebarMode = .search
         search.focusRequest += 1
@@ -885,11 +910,10 @@ final class WorkspaceModel {
     /// Replaces every match in the project, once asked: files open in a tab in their
     /// editors, left unsaved, and the others on disk.
     func replaceAllInProject() {
-        guard let request = search.replaceAllRequest else { return }
+        guard let root = rootURL, let request = search.replaceAllRequest else { return }
         // What another app has just changed counts, in open files too.
         syncOpenFilesWithDisk()
         search.isReplacing = true
-        let root = rootURL
         let overrides = search.unsavedTexts()
         let openFiles = Set(buffers.filter { $0.value.textController != nil }.keys)
         replaceTask = Task { [weak self] in
@@ -951,6 +975,7 @@ final class WorkspaceModel {
     // MARK: Quick Open
 
     func toggleQuickOpen() {
+        guard isProject else { return }
         if isQuickOpenVisible {
             hideQuickOpen()
         } else {
@@ -1007,6 +1032,7 @@ final class WorkspaceModel {
     /// Expands the folders above `url` so its row exists, selects it and asks the
     /// tree to scroll to it.
     func reveal(_ url: URL) {
+        guard let rootURL, let root else { return }
         let rootComponents = rootURL.standardizedFileURL.pathComponents
         let components = url.standardizedFileURL.pathComponents
         guard components.starts(with: rootComponents) else { return }
@@ -1033,7 +1059,8 @@ final class WorkspaceModel {
     /// Whether `url` is inside the project folder, where the tree can show it. A
     /// tab can be outside it after Save As.
     func contains(_ url: URL) -> Bool {
-        url.isFileURL && url.standardizedFileURL.pathComponents.dropLast()
+        guard let rootURL else { return false }
+        return url.isFileURL && url.standardizedFileURL.pathComponents.dropLast()
             .starts(with: rootURL.standardizedFileURL.pathComponents)
     }
 
@@ -1053,7 +1080,7 @@ final class WorkspaceModel {
     /// Re-reads the tree and checks open files against the disk.
     func refresh() {
         refreshCount &+= 1
-        root.reload()
+        root?.reload()
         FolderIcons.shared.reload()
         syncOpenFilesWithDisk()
         search.refresh()
@@ -1072,6 +1099,7 @@ final class WorkspaceModel {
 
     /// Filter Files (⌥⌘J): shows the explorer and focuses its filter field.
     func focusTreeFilter() {
+        guard isProject else { return }
         showExplorer()
         treeFilterFocusRequest += 1
     }
@@ -1079,11 +1107,10 @@ final class WorkspaceModel {
     private func scheduleTreeFilter(after delay: Duration = .milliseconds(120)) {
         treeFilterTask?.cancel()
         let query = treeFilter.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else {
+        guard !query.isEmpty, let root = rootURL else {
             treeFilterResult = nil
             return
         }
-        let root = rootURL
         let cached = treeFilterItems
         treeFilterTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
@@ -1102,6 +1129,7 @@ final class WorkspaceModel {
     /// Reads the folders a filtered tree passes through, without expanding them, so
     /// clearing the filter brings back the tree as it was.
     private func loadFolders(in paths: Set<String>) {
+        guard let root else { return }
         for path in paths.sorted(by: { $0.count < $1.count }) {
             var current = root
             for name in path.split(separator: "/") {
@@ -1110,6 +1138,18 @@ final class WorkspaceModel {
                 current = next
             }
             if current.isDirectory { current.loadChildrenIfNeeded() }
+        }
+    }
+
+    /// Without a project folder to watch, keeps an eye on the open files alone: their
+    /// folder may be the home folder, or one as busy.
+    private func watchOpenFiles() {
+        let files = Set(openTabs.filter { !$0.isUntitled })
+        guard files != watchedFiles else { return }
+        watchedFiles = files
+        watcher?.stop()
+        watcher = files.isEmpty ? nil : ProjectWatcher(files: Array(files)) { [weak self] in
+            self?.refresh()
         }
     }
 
@@ -1122,17 +1162,18 @@ final class WorkspaceModel {
     }
 
     func collapseAll() {
-        root.collapseAll()
+        root?.collapseAll()
     }
 
     func relativePath(of url: URL) -> String {
-        let rootPath = rootURL.path(percentEncoded: false).trimmingTrailingSlash
         let path = url.path(percentEncoded: false)
+        guard let rootPath = rootURL?.path(percentEncoded: false).trimmingTrailingSlash else { return path }
         guard path.hasPrefix(rootPath + "/") else { return path }
         return String(path.dropFirst(rootPath.count + 1))
     }
 
     private func node(for url: URL) -> FileNode? {
+        guard let rootURL, let root else { return nil }
         let rootComponents = rootURL.standardizedFileURL.pathComponents
         let components = url.standardizedFileURL.pathComponents
         guard components.starts(with: rootComponents) else { return nil }
@@ -1342,6 +1383,14 @@ final class WorkspaceModel {
             removeTab(closing, from: holder)
         }
         if panes(holding: closing).isEmpty { buffers[closing] = nil }
+        // Without a project the window is there for its files, and goes with the last.
+        // A turn later, as this can be in the middle of an animated change.
+        if !isProject, openTabs.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.openTabs.isEmpty else { return }
+                self.window?.performClose(nil)
+            }
+        }
     }
 
     /// Takes a tab off its pane. A pane left without tabs goes too, unless it's
@@ -1737,6 +1786,7 @@ final class WorkspaceModel {
     /// Starts naming a new file or folder in the tree: inside the selected folder,
     /// next to the selected file, or at the top of the project.
     func beginNewItem(isDirectory: Bool, in folder: URL? = nil) {
+        guard let rootURL, let root else { return }
         let target = folder ?? selection.map { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() } ?? rootURL
         let node = node(for: target) ?? root
         if !node.isExpanded { node.isExpanded = true }
@@ -1864,7 +1914,8 @@ final class WorkspaceModel {
         }
     }
 
-    /// Starts in the file's folder, or the project for an untitled file.
+    /// Starts in the file's folder, or the project for an untitled file. Without a
+    /// project, that's wherever the last one was saved.
     private func savePanel(for buffer: EditorBuffer) -> NSSavePanel {
         let panel = NSSavePanel()
         panel.directoryURL = buffer.isUntitled ? rootURL : buffer.url.deletingLastPathComponent()
@@ -1894,7 +1945,12 @@ final class WorkspaceModel {
             for pane in panes(holding: destination) { removeTab(destination, from: pane) }
         }
         buffers[source] = nil
-        buffers[destination] = makeBuffer(for: destination)
+        let saved = makeBuffer(for: destination)
+        // Typing goes on where it was, as after any other save.
+        if let controller = buffer.textController {
+            saved.textController?.restorePosition(cursor: controller.cursorLocation, topLine: controller.savedTopLine)
+        }
+        buffers[destination] = saved
         let holders = panes(holding: source)
         if holders.isEmpty {
             paneTabs[focusedPane, default: PaneTabs()].insert(destination)
@@ -1959,7 +2015,7 @@ final class WorkspaceModel {
     /// Reopens the tabs the project had last time, with their cursor and scroll
     /// positions (unless turned off in Settings).
     private func restoreSession() {
-        guard EditorSettings.shared.restoresTabs,
+        guard EditorSettings.shared.restoresTabs, let rootURL,
               let session = ProjectSessionStore.session(for: rootURL) else { return }
         isRestoringSession = true
         defer { isRestoringSession = false }
@@ -2030,6 +2086,7 @@ final class WorkspaceModel {
     func saveSession() {
         sessionSaveTask?.cancel()
         sessionSaveTask = nil
+        guard let rootURL else { return }
         // Untitled tabs have nothing on disk to reopen.
         let tabs = openTabs.filter { !$0.isUntitled }.map { url in
             let controller = buffers[url]?.textController
@@ -2067,7 +2124,7 @@ final class WorkspaceModel {
     }
 
     private func scheduleSessionSave() {
-        guard !isRestoringSession else { return }
+        guard isProject, !isRestoringSession else { return }
         sessionSaveTask?.cancel()
         sessionSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -2078,8 +2135,7 @@ final class WorkspaceModel {
 
     /// A saved path: relative to the project, or absolute.
     private func sessionURL(for path: String) -> URL {
-        let absolute = path.hasPrefix("/") ? path : rootURL.path(percentEncoded: false).trimmingTrailingSlash + "/" + path
-        return URL(filePath: absolute, directoryHint: .notDirectory)
+        path.hasPrefix("/") ? URL(filePath: path, directoryHint: .notDirectory) : url(forRelativePath: path)
     }
 
     // MARK: Saving
@@ -2181,7 +2237,7 @@ final class WorkspaceModel {
             alert.informativeText = "Your changes will be lost if you don’t save them."
             alert.addButton(withTitle: "Save")
         } else {
-            alert.messageText = "Do you want to save the changes you made to \(unsaved.count) files in “\(name)”?"
+            alert.messageText = "Do you want to save the changes you made to \(unsaved.count) files\(isProject ? " in “\(name)”" : "")?"
             let names = unsaved.prefix(5).map(\.name).formatted(.list(type: .and))
             let more = unsaved.count > 5 ? " and \(unsaved.count - 5) more" : ""
             alert.informativeText = "\(names)\(more)\n\nYour changes will be lost if you don’t save them."

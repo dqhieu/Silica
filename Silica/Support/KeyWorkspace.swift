@@ -50,8 +50,10 @@ final class KeyWorkspace: ObservableObject {
                 guard workspace.activeBuffer?.previewFormat?.allowsSideBySide == true else { return event }
                 workspace.toggleSideBySidePreview()
             case _ where runs(.findInProject):
+                guard workspace.isProject else { return event }
                 workspace.showSearch()
             case _ where keybinds.isKeybind(pressed, of: FixedKeyCommand.explorer):
+                guard workspace.isProject else { return event }
                 workspace.showExplorer()
             case _ where keybinds.isKeybind(pressed, of: FixedKeyCommand.saveAs):
                 guard workspace.activeBuffer?.textController != nil else { return event }

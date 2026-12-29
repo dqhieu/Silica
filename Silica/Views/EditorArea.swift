@@ -225,7 +225,7 @@ private struct EditorPane: View {
             HStack(spacing: 8) {
                 if isTopLeading, !workspace.isSidebarVisible {
                     Color.clear.frame(width: WorkspaceLayout.trafficLightsWidth - WorkspaceLayout.cardInset)
-                    SidebarToggleButton(workspace: workspace)
+                    if workspace.isProject { SidebarToggleButton(workspace: workspace) }
                 }
                 EditorTabBar(workspace: workspace, pane: pane, paneAt: paneAt)
                 Spacer(minLength: 0)
@@ -254,6 +254,9 @@ private struct EditorPane: View {
                     Color.clear
                 } else if workspace.layout.isSplit {
                     EmptyPaneView(pane: pane, workspace: workspace)
+                } else if !workspace.isProject {
+                    // On its way out: the window closes with its last file.
+                    Color.clear
                 } else {
                     EmptyEditorView(workspace: workspace)
                 }

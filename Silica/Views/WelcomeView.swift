@@ -62,11 +62,20 @@ struct WelcomeView: View {
                 Button {
                     opener.chooseAndOpen()
                 } label: {
-                    Label("Open Project…", systemImage: "folder.badge.plus")
+                    Label("Open…", systemImage: "folder")
                         .frame(maxWidth: .infinity)
                 }
                 .glassButtonStyle(prominent: true)
                 .keybindShortcut(for: FixedKeyCommand.open, .shared)
+                .hint("Open a file or a project folder")
+
+                Button {
+                    ExternalOpener.shared.newFile()
+                } label: {
+                    Label("New File", systemImage: "square.and.pencil")
+                        .frame(maxWidth: .infinity)
+                }
+                .glassButtonStyle()
 
                 if let last = store.projects.first {
                     Button {
@@ -83,7 +92,7 @@ struct WelcomeView: View {
             .glassContainer(spacing: 12)
             .frame(width: 230)
 
-            Text("or drop a project folder anywhere in this window")
+            Text("or drop a file or folder anywhere in this window")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .padding(.top, 14)
@@ -143,7 +152,7 @@ struct WelcomeView: View {
         _ = provider.loadObject(ofClass: URL.self) { url, _ in
             guard let url else { return }
             Task { @MainActor in
-                // A folder opens as a project; a file in the project it belongs to.
+                // A folder opens as a project; a file in its project, or on its own.
                 ExternalOpener.shared.open([url])
             }
         }

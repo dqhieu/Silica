@@ -53,7 +53,7 @@ private struct QuickOpenPanel: View {
             Image(systemName: "magnifyingglass")
                 .font(.title3)
                 .foregroundStyle(.secondary)
-            TextField("Search files by name (add :line to jump)", text: $model.query, selection: $fieldSelection)
+            TextField(workspace.isProject ? "Search files by name (add :line to jump)" : "Go to line", text: $model.query, selection: $fieldSelection)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($isSearchFocused)
@@ -92,7 +92,8 @@ private struct QuickOpenPanel: View {
             .padding(.horizontal, 14)
             .frame(height: Self.rowHeight + 8)
         } else if model.results.isEmpty {
-            Text(model.isIndexing ? "Indexing files…" : "No matching files")
+            Text(!workspace.isProject ? "Type “:” and a line number"
+                : model.isIndexing ? "Indexing files…" : "No matching files")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)

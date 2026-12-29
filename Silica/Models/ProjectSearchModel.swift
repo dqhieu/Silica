@@ -58,7 +58,8 @@ struct SearchMatch: Identifiable, Sendable {
 /// project's files, searched in the background as the query changes.
 @Observable
 final class ProjectSearchModel {
-    let rootURL: URL
+    /// `nil` in a window without a project, which has nothing to search.
+    let rootURL: URL?
 
     var query = "" {
         didSet {
@@ -100,7 +101,7 @@ final class ProjectSearchModel {
     @ObservationIgnored var unsavedTexts: () -> [URL: String] = { [:] }
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(rootURL: URL) {
+    init(rootURL: URL?) {
         self.rootURL = rootURL
     }
 
@@ -150,7 +151,7 @@ final class ProjectSearchModel {
     private func scheduleSearch(after delay: Duration = .milliseconds(200)) {
         task?.cancel()
         let query = SearchQuery(text: query, isCaseSensitive: isCaseSensitive)
-        guard !query.text.isEmpty else {
+        guard !query.text.isEmpty, let root = rootURL else {
             results = []
             resultsQuery = nil
             matchCount = 0
@@ -159,7 +160,6 @@ final class ProjectSearchModel {
             return
         }
         isSearching = true
-        let root = rootURL
         let overrides = unsavedTexts()
         task = Task { [weak self] in
             try? await Task.sleep(for: delay)

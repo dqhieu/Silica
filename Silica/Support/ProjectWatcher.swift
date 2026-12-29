@@ -1,8 +1,8 @@
 import CoreServices
 import Foundation
 
-/// Reports changes anywhere under a project folder (FSEvents), batched over a
-/// short delay so a `git checkout` or a build arrives as one callback.
+/// Reports changes anywhere under a project folder (FSEvents), or to single files,
+/// batched over a short delay so a `git checkout` or a build arrives as one callback.
 final class ProjectWatcher {
     private var stream: FSEventStreamRef?
     private let onChange: () -> Void
@@ -10,6 +10,8 @@ final class ProjectWatcher {
     /// The repository's folder when it's outside the project: the project is a
     /// linked worktree, or a folder inside a bigger repository.
     private let outsideGitDirectory: String?
+    /// Only single files are watched, so every event is about one of them.
+    private let watchesFiles: Bool
 
     /// `onChange` is for changes to the project's files. `onGitChange` is for
     /// those that only touch the repository (a commit, staging a file), which leave
@@ -17,6 +19,7 @@ final class ProjectWatcher {
     init(url: URL, onChange: @escaping () -> Void, onGitChange: @escaping () -> Void) {
         self.onChange = onChange
         self.onGitChange = onGitChange
+        watchesFiles = false
         let root = url.path(percentEncoded: false)
         var watched = [root]
         if let directory = GitRepository.locate(containing: url)?.gitDirectory,
@@ -26,7 +29,24 @@ final class ProjectWatcher {
         } else {
             outsideGitDirectory = nil
         }
+        start(watching: watched)
+    }
 
+    /// Watches files and nothing else in their folders. One that is deleted, or
+    /// replaced as most apps do when they save, is still watched when it's back.
+    init(files: [URL], onChange: @escaping () -> Void) {
+        self.onChange = onChange
+        onGitChange = {}
+        outsideGitDirectory = nil
+        watchesFiles = true
+        // Under their real paths, which are what the events are for.
+        start(watching: files.map { file in
+            let folder = GitRepository.canonicalPath(file.deletingLastPathComponent().path(percentEncoded: false))
+            return folder.trimmingTrailingSlash + "/" + file.lastPathComponent
+        }, flags: kFSEventStreamCreateFlagFileEvents)
+    }
+
+    private func start(watching watched: [String], flags: Int = 0) {
         var context = FSEventStreamContext(
             version: 0,
             // Released in `stop()`, so the stream never outlives its watcher.
@@ -44,7 +64,7 @@ final class ProjectWatcher {
             watched as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             0.3,
-            FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes)
+            FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | flags)
         ) else {
             Unmanaged.passUnretained(self).release()
             return
@@ -64,6 +84,10 @@ final class ProjectWatcher {
     }
 
     private func handle(_ paths: [String]) {
+        if watchesFiles {
+            onChange()
+            return
+        }
         // Git rewrites its own files constantly (index, locks, logs); the working
         // tree changes a checkout makes arrive as their own events.
         let relevant = paths.contains { path in

@@ -311,7 +311,7 @@ struct FileTreeView: View {
                 }
             }
         }
-        add(workspace.root.children ?? [], depth: 0, in: workspace.root.url)
+        if let root = workspace.root { add(root.children ?? [], depth: 0, in: root.url) }
         return rows
     }
 }
@@ -323,8 +323,8 @@ private struct ProjectTitle: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if isHovering, let icon {
-                FolderProxyIcon(url: workspace.rootURL, icon: icon)
+            if isHovering, let icon, let rootURL = workspace.rootURL {
+                FolderProxyIcon(url: rootURL, icon: icon)
                     .frame(width: 16, height: 16)
                     .transition(.opacity)
             }
@@ -332,11 +332,11 @@ private struct ProjectTitle: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .font(.headline)
-                .hint(workspace.rootURL.path(percentEncoded: false))
+                .hint(workspace.rootURL?.path(percentEncoded: false) ?? "")
         }
         .onHover { hovering in
-            if hovering, icon == nil {
-                let image = NSWorkspace.shared.icon(forFile: workspace.rootURL.path(percentEncoded: false))
+            if hovering, icon == nil, let rootURL = workspace.rootURL {
+                let image = NSWorkspace.shared.icon(forFile: rootURL.path(percentEncoded: false))
                 image.size = NSSize(width: 16, height: 16)
                 icon = image
             }

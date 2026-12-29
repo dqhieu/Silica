@@ -1,9 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Window root for a workspace: resolves the project bookmark, then shows the editor.
+/// Window root for a workspace: resolves the project bookmark, or takes the files a
+/// window without a project is for, then shows the editor.
 struct WorkspaceWindow: View {
-    let projectID: RecentProject.ID?
+    enum Content {
+        case project(RecentProject.ID?)
+        case files(UUID?)
+    }
+
+    let content: Content
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -54,11 +60,16 @@ struct WorkspaceWindow: View {
 
     private func load() {
         guard workspace == nil else { return }
-        guard let projectID else {
-            // e.g. a restored window that never had a project: just close it, once
-            // AppKit is done showing it. Closing a window while it's still being ordered
-            // in can throw inside AppKit (issue #39, a new window tab).
-            DispatchQueue.main.async { dismiss() }
+        let projectID: RecentProject.ID
+        switch content {
+        case .project(let id?):
+            projectID = id
+        case .files(let id?):
+            workspace = ExternalOpener.shared.makeFileWorkspace(windowID: id)
+            if workspace == nil { closeUnused() }
+            return
+        case .project(nil), .files(nil):
+            closeUnused()
             return
         }
         do {
@@ -69,6 +80,13 @@ struct WorkspaceWindow: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// For e.g. a restored window that never had a project: just closes it, once AppKit
+    /// is done showing it. Closing a window while it's still being ordered in can throw
+    /// inside AppKit (issue #39, a new window tab).
+    private func closeUnused() {
+        DispatchQueue.main.async { dismiss() }
     }
 }
 
@@ -88,9 +106,9 @@ enum WorkspaceLayout {
     static let rightSidebarWidthRange: ClosedRange<Double> = 220...480
     static let editorMinWidth: CGFloat = 420
     /// Fits the narrowest sidebar beside the narrowest editor, and the right sidebar
-    /// too while it's shown.
-    static func windowMinWidth(withRightSidebar: Bool) -> CGFloat {
-        sidebarWidthRange.lowerBound + editorMinWidth + (withRightSidebar ? rightSidebarWidthRange.lowerBound : 0)
+    /// too while it's shown. A window without a project has only the latter.
+    static func windowMinWidth(isProject: Bool, withRightSidebar: Bool) -> CGFloat {
+        (isProject ? sidebarWidthRange.lowerBound : 0) + editorMinWidth + (withRightSidebar ? rightSidebarWidthRange.lowerBound : 0)
     }
     static let terminalHeightRange: ClosedRange<Double> = 100...1200
     /// What the terminal card leaves of the editor card at the least.
@@ -151,7 +169,10 @@ struct WorkspaceView: View {
             }
         }
         .frame(
-            minWidth: WorkspaceLayout.windowMinWidth(withRightSidebar: workspace.isRightSidebarVisible), minHeight: 400
+            minWidth: WorkspaceLayout.windowMinWidth(
+                isProject: workspace.isProject, withRightSidebar: workspace.isRightSidebarVisible
+            ),
+            minHeight: 400
         )
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .containerBackground(for: .window) {

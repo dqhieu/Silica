@@ -90,18 +90,20 @@ nonisolated struct WikiLink: Equatable, Sendable {
     /// The file the link in `document` means: by its path from the document's folder,
     /// or else from the project's, or else the one nearest the top of the project whose
     /// path ends that way. Reads the disk, and the whole project if it comes to that.
-    func file(from document: URL, in root: URL) -> URL? {
+    /// Without a project, only the path from the document's folder counts.
+    func file(from document: URL, in root: URL?) -> URL? {
         let names = path.split(separator: "/").map(String.init).filter { $0 != "." }
         guard let name = names.last, name != ".." else { return nil }
         let folders = names.dropLast()
-        let rootPath = Self.trimmed(root.path(percentEncoded: false))
+        let rootPath = root.map { Self.trimmed($0.path(percentEncoded: false)) }
         let documentFolder = Self.trimmed(document.deletingLastPathComponent().path(percentEncoded: false))
         for start in path.hasPrefix("/") ? [rootPath] : [documentFolder, rootPath] {
+            guard let start else { continue }
             if let found = Self.file(name, in: folders, from: start) {
                 return URL(filePath: found, directoryHint: .notDirectory)
             }
         }
-        guard !folders.contains("..") else { return nil }
+        guard let root, !folders.contains("..") else { return nil }
 
         let foldedName = Self.folded(name)
         let foldedFolders = folders.map(Self.folded)

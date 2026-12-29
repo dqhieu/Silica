@@ -8,7 +8,7 @@ struct ProjectOpener {
     private var store: RecentProjectsStore { .shared }
 
     /// The Open panel: a folder opens as a project; files open in the project they
-    /// belong to (see `ExternalOpener`).
+    /// belong to, or on their own (see `ExternalOpener`).
     func chooseAndOpen() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true

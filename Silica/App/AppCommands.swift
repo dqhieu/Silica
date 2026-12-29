@@ -6,6 +6,8 @@ struct AppCommands: Commands {
     /// `focusedSceneValue` came back nil while the editor's NSTextView had focus.
     @ObservedObject private var keyWorkspace = KeyWorkspace.shared
     private var workspace: WorkspaceModel? { keyWorkspace.current }
+    /// The window in front has a project, and so a file tree and files to search.
+    private var isProject: Bool { workspace?.isProject == true }
     @ObservedObject private var updater = AppUpdater.shared
 
     private var recents: RecentProjectsStore { .shared }
@@ -45,16 +47,18 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
-            Button("New File") { workspace?.newUntitledFile() }
-                .keybindShortcut(for: .newFile, keybinds)
-                .disabled(workspace == nil)
+            // A tab in the window in front or, with none open, a window of its own.
+            Button("New File") {
+                if let workspace { workspace.newUntitledFile() } else { ExternalOpener.shared.newFile() }
+            }
+            .keybindShortcut(for: .newFile, keybinds)
 
             Button("New File in Project…") { workspace?.beginNewItem(isDirectory: false) }
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Button("New Folder") { workspace?.beginNewItem(isDirectory: true) }
                 .keybindShortcut(for: .newFolder, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Divider()
 
@@ -74,7 +78,7 @@ struct AppCommands: Commands {
 
             Button("Quick Open…") { workspace?.toggleQuickOpen() }
                 .keybindShortcut(for: .quickOpen, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Divider()
 
@@ -123,7 +127,7 @@ struct AppCommands: Commands {
                 workspace?.toggleSidebar()
             }
             .keybindShortcut(for: .toggleSidebar, keybinds)
-            .disabled(workspace == nil)
+            .disabled(!isProject)
 
             Button(workspace?.isRightSidebarVisible == true ? "Hide Right Sidebar" : "Show Right Sidebar") {
                 workspace?.toggleRightSidebar()
@@ -135,14 +139,14 @@ struct AppCommands: Commands {
             // KeyWorkspace.installKeyboardShortcuts().
             Button("Explorer") { workspace?.showExplorer() }
                 .keybindShortcut(for: .explorer, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Button("Find in Project") { workspace?.showSearch() }
                 .keybindShortcut(for: .findInProject, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Button("Replace in Project") { workspace?.showReplace() }
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Button("Source Control") { workspace?.showChanges() }
                 .keybindShortcut(for: .sourceControl, keybinds)
@@ -150,11 +154,11 @@ struct AppCommands: Commands {
 
             Button("Filter Files") { workspace?.focusTreeFilter() }
                 .keybindShortcut(for: .filterTreeFiles, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Button("Refresh Explorer") { workspace?.refresh() }
                 .keybindShortcut(for: .refreshExplorer, keybinds)
-                .disabled(workspace == nil)
+                .disabled(!isProject)
 
             Divider()
 

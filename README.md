@@ -101,11 +101,15 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   printed after it.
 - **Picks up where you left off.** Projects reopen their tabs, and recent projects
   are on the welcome window.
+- **Single files and quick notes.** A file that isn't in an open project or a git
+  repository opens in a small window of its own, without a file tree, and leaves its
+  folder out of the recent projects. New File works with no project open too: the note
+  asks where to go when you save it.
 - **Works with Finder.** Use Open With or drop files on the Dock icon. Drag a file or
   folder out of the sidebar, or the project's folder icon from beside its name, to
   hand it to Terminal, Finder or another app.
 - **Opens from the terminal.** `silica .` opens the current folder as a project, and
-  `silica <file>` opens a file in the project it belongs to. Homebrew installs the
+  `silica <file>` opens a file, in its project if it has one. Homebrew installs the
   command with the app; otherwise install it from Settings › General.
 
 ## Keyboard shortcuts

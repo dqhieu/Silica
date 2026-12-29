@@ -10,7 +10,7 @@ Usage: silica [path ...]
 
   silica .         Open the current folder as a project
   silica <folder>  Open a folder as a project
-  silica <file>    Open a file in the project it belongs to
+  silica <file>    Open a file, in its project if it has one
   silica           Bring Silica to the front
 
 Options:
