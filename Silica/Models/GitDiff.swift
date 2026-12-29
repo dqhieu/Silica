@@ -229,10 +229,15 @@ nonisolated struct GitDiff: Sendable {
         ])
     }
 
+    /// Git compares bytes. Swift strings can compare equal across Unicode normalization forms.
+    static func hasIdenticalContent(_ oldText: String, _ newText: String) -> Bool {
+        oldText.utf8.elementsEqual(newText.utf8)
+    }
+
     /// Has git compare the two texts, which it does well at any size, and reads
     /// which lines it kept, added and removed. `nil` if git couldn't be run.
     private static func compare(_ oldText: String, _ newText: String) -> [Line]? {
-        if oldText == newText {
+        if hasIdenticalContent(oldText, newText) {
             let count = lineCount(of: newText)
             return count == 0 ? [] : (1...count).map { Line(kind: .context, old: $0, new: $0) }
         }

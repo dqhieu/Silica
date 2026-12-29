@@ -28,6 +28,13 @@ private func diff(old: String, new: String, _ hunks: String) -> GitDiff {
     GitDiff(lines: parse(hunks), oldText: old, newText: new)
 }
 
+@Test func normalizationOnlyChangesNeedADiff() {
+    let composed = "caf\u{E9}\n"
+    let decomposed = "cafe\u{301}\n"
+    #expect(!GitDiff.hasIdenticalContent(composed, decomposed))
+    #expect(GitDiff.hasIdenticalContent(decomposed, decomposed))
+}
+
 @Suite("GitDiff.parse")
 struct GitDiffParseTests {
     @Test func numbersKeptRemovedAndAddedLines() {
