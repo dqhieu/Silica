@@ -36,8 +36,8 @@ struct RightSidebar: View {
 
     private var modePicker: some View {
         Picker("Right Sidebar", selection: mode) {
-            Text("Outline").tag(WorkspaceModel.RightSidebarMode.outline)
             Text("File Info").tag(WorkspaceModel.RightSidebarMode.info)
+            Text("Outline").tag(WorkspaceModel.RightSidebarMode.outline)
         }
         .tabsPickerStyle()
         .fillsWidth()

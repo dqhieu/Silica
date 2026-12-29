@@ -24,7 +24,7 @@ final class WorkspaceModel {
     var sidebarMode: SidebarMode = .explorer
     var isRightSidebarVisible = false
     /// What the right sidebar shows about the file in the focused pane.
-    var rightSidebarMode: RightSidebarMode = .outline
+    var rightSidebarMode: RightSidebarMode = .info
     /// Goes up when the project is read from disk again, for what the File Info shows
     /// that no open tab keeps track of: a file's tags, or who may write to it.
     private(set) var refreshCount = 0
@@ -267,7 +267,10 @@ final class WorkspaceModel {
     // MARK: Right sidebar
 
     enum RightSidebarMode: String {
-        case outline, info
+        case info
+        /// Not "outline", which 0.12.0 saved for every project, as its default: those
+        /// start on File Info now, and only an outline picked since is remembered.
+        case outline = "pickedOutline"
     }
 
     func toggleRightSidebar() {
@@ -2027,7 +2030,7 @@ final class WorkspaceModel {
 
         isSidebarVisible = session.isSidebarVisible
         isRightSidebarVisible = session.isRightSidebarVisible ?? false
-        rightSidebarMode = session.rightSidebarMode.flatMap(RightSidebarMode.init(rawValue:)) ?? .outline
+        rightSidebarMode = session.rightSidebarMode.flatMap(RightSidebarMode.init(rawValue:)) ?? .info
         // The files that are still there, by the path they were saved under.
         var reopened: [String: URL] = [:]
         var order: [URL] = []
