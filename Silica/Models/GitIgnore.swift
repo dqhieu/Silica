@@ -3,6 +3,7 @@ import Foundation
 /// The rules from one ignore file (a `.gitignore`, or `.git/info/exclude`), following
 /// the pattern format in `man gitignore`:
 ///
+/// - a leading UTF-8 byte order mark is skipped, as git does
 /// - blank lines and `#` comments are skipped; `\#` and `\!` escape a leading `#` / `!`
 /// - `!` re-includes what an earlier rule excluded
 /// - a trailing `/` matches directories only
@@ -24,7 +25,9 @@ nonisolated struct GitIgnoreFile: @unchecked Sendable {
     init(base: String, contents: String, outerPath: String = "") {
         self.base = base
         self.outerPath = outerPath
-        self.rules = contents
+        // Git skips a leading UTF-8 byte order mark, which some editors write;
+        // left in, it would become part of the first pattern.
+        self.rules = (contents.hasPrefix("\u{FEFF}") ? contents.dropFirst() : Substring(contents))
             .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .compactMap { Rule(line: String($0)) }
     }
