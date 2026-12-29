@@ -3,6 +3,30 @@
     <channel>
         <title>Silica</title>
         <item>
+            <title>0.13.0</title>
+            <pubDate>Tue, 29 Dec 2026 11:14:01 +0700</pubDate>
+            <link>https://github.com/dqhieu/Silica</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/dqhieu/Silica/releases</sparkle:fullReleaseNotesLink>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>0.13.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[### What's new
+
+- **Open a single file without a project.** A file that isn't in an open project or a git repository now opens in a small window of its own, without a file tree, and its folder is no longer added to your recent projects. Files you open together share a window. The welcome window's main button is now **Open…**, for files as well as folders.
+- **Quick notes.** **File › New File** works with no project open too, and there's a **New File** button on the welcome window. Silica asks where to keep the note when you save it. The cursor also stays where it was after **Save As…**, rather than going back to the start of the file.
+- **Files in the recents.** The welcome window's list is now **Recents**. It and **File › Open Recent** show the files you opened on their own beside your projects, with whatever you opened last on top.
+- **Double-click the title bar to zoom.** A double click on an empty part of the window's top row now follows **Double-click a window's title bar to** in System Settings: zoom, minimize or nothing.
+- **The right sidebar opens on File Info.** It's the first tab now, and the one you see until you pick **Outline**, which each project remembers.
+- **A fix for some .gitignore files.** In a .gitignore saved with a byte order mark, as some editors do, the first rule was skipped, so what it ignores showed up in the sidebar, Quick Open and search. Now it's applied.
+
+If you already have Silica, it will offer this update on its own, or choose **Silica › Check for Updates…**.
+
+Found a bug or have an idea? Please [open an issue](https://github.com/dqhieu/Silica/issues).
+
+]]></description>
+            <enclosure url="https://github.com/dqhieu/Silica/releases/download/v0.13.0/Silica-0.13.0.dmg" length="11222473" type="application/octet-stream" sparkle:edSignature="IHqkHKkUM1GSDo01CYvKTqvqow6EuN5nfmr8Ux9Zlj2UXx7NbU2BMuC8NHDazoHxEZTqHt4NYqz2gDGPMS5EBA=="/>
+        </item>
+        <item>
             <title>0.12.0</title>
             <pubDate>Fri, 25 Dec 2026 20:22:40 +0700</pubDate>
             <link>https://github.com/dqhieu/Silica</link>
