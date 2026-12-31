@@ -141,6 +141,8 @@ private struct GeneralSettingsPane: View {
             }
 
             Section("Projects") {
+                Toggle("Terminal follows the active file’s folder", isOn: $settings.terminalFollowsFile)
+                    .help("Switches to a terminal in that folder, opening a new tab if needed. Other shells keep running.")
                 Toggle("Reopen a project’s tabs where you left them", isOn: $settings.restoresTabs)
                 Toggle("Keep parent folders in view while scrolling the file tree", isOn: $settings.pinsParentFolders)
                 Toggle("Expand folders when the arrow keys reach them in the file tree", isOn: $settings.expandsFoldersWithArrowKeys)

@@ -26,6 +26,12 @@ struct EditorArea: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .onChange(of: workspace.activeTab) {
+            if workspace.isTerminalVisible { workspace.followActiveFile() }
+        }
+        .onChange(of: EditorSettings.shared.terminalFollowsFile) {
+            if workspace.isTerminalVisible { workspace.followActiveFile() }
+        }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             cardsHeight = size.height
             workspace.editorAreaSize = size

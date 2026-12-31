@@ -92,6 +92,9 @@ Silica needs macOS 15 or later. The Liquid Glass look needs macOS 26; earlier ve
   line, toggle comment, and moving or duplicating lines.
 - **A terminal under the editor.** ⌃`, or the button at the end of the tab bar,
   opens your shell in the project's folder, in a card of its own below the editor.
+  In Settings → General, turn on “Terminal follows the active file’s folder”
+  to switch to a shell in that folder as you move between project files. If
+  none is there, Silica opens a new terminal tab. Other shells keep running.
   Open as many as you need with ⌃⇧` or the card's + button: each gets a tab in the
   card's header, which you can drag to another place in the row. It runs on
   [libghostty](https://lib.ghostty.org), the terminal emulator inside Ghostty, so
