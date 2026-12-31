@@ -415,17 +415,23 @@ final class WorkspaceModel {
         return terminal
     }
 
+    var terminalFile: URL? {
+        TerminalDirectory.fileToFollow(active: activeTab, passing: passingTab(in: focusedPane))
+    }
+
     private var followedFolder: URL? {
-        TerminalDirectory.following(activeTab, in: rootURL, enabled: EditorSettings.shared.terminalFollowsFile)
+        TerminalDirectory.following(terminalFile, in: rootURL, enabled: EditorSettings.shared.terminalFollowsFile)
     }
 
     /// Never type a cd into a shell that may have a command in progress or
     /// a half-written line. Switching tabs also keeps the editor's focus.
     func followActiveFile() {
-        guard let folder = followedFolder else { return }
+        guard !isTerminalVisible || terminal?.isFocused != true,
+              let folder = followedFolder else { return }
         let selected = terminals.firstIndex { $0 === terminal }
-        if let index = TerminalDirectory.matchingIndex(
-            in: terminals.map(\.shellDirectory), selected: selected, for: folder
+        if let index = TerminalDirectory.tab(
+            current: terminals.map(\.shellDirectory), startedIn: terminals.map(\.startingDirectory),
+            selected: selected, for: folder
         ) {
             terminal = terminals[index]
         } else {

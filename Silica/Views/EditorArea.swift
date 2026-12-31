@@ -26,7 +26,7 @@ struct EditorArea: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .onChange(of: workspace.activeTab) {
+        .onChange(of: workspace.terminalFile) {
             if workspace.isTerminalVisible { workspace.followActiveFile() }
         }
         .onChange(of: EditorSettings.shared.terminalFollowsFile) {

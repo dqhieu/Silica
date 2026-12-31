@@ -33,12 +33,20 @@ struct TerminalDirectoryTests {
         #expect(follow(root.appending(path: "gone")) == nil)
     }
 
+    @Test func ignoresPreviewsUntilKept() {
+        let file = URL(filePath: "/project/file")
+        #expect(TerminalDirectory.fileToFollow(active: file, passing: file) == nil)
+        #expect(TerminalDirectory.fileToFollow(active: file, passing: nil) == file)
+    }
+
     @Test func reusesMatchingShellAndPrefersSelectedTab() {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         let other = folder.deletingLastPathComponent()
         let tabs = [folder, other, folder]
-        #expect(TerminalDirectory.matchingIndex(in: tabs, selected: 2, for: folder) == 2)
-        #expect(TerminalDirectory.matchingIndex(in: tabs, selected: 1, for: folder) == 0)
-        #expect(TerminalDirectory.matchingIndex(in: [other], selected: 0, for: folder) == nil)
+        #expect(TerminalDirectory.tab(current: [other], startedIn: [folder], selected: nil, for: folder) == 0)
+        #expect(TerminalDirectory.tab(current: [other, folder], startedIn: [folder, other], selected: 0, for: folder) == 1)
+        #expect(TerminalDirectory.tab(current: tabs, startedIn: tabs, selected: 2, for: folder) == 2)
+        #expect(TerminalDirectory.tab(current: tabs, startedIn: tabs, selected: 1, for: folder) == 0)
+        #expect(TerminalDirectory.tab(current: [other], startedIn: [other], selected: 0, for: folder) == nil)
     }
 }
