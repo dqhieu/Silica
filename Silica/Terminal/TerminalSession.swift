@@ -206,6 +206,9 @@ final class TerminalSession {
         view.terminalDidChange()
     }
 
+    var startingDirectory: URL { directory }
+    var shellDirectory: URL { process?.shellDirectory ?? directory }
+
     /// The folders a path that a program printed may be relative to: the one the
     /// program is working in, then the project's.
     var workingDirectories: [URL] {

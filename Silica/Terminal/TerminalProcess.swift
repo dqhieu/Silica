@@ -192,20 +192,28 @@ nonisolated final class TerminalProcess: @unchecked Sendable {
         }
     }
 
+    /// A foreground job may have changed directories independently of its shell.
+    var shellDirectory: URL? {
+        guard !closed else { return nil }
+        return directory(of: pid)
+    }
+
     /// The folder the program in front is working in: the shell's after a `cd`, or
     /// that of what the shell is running.
     var currentDirectory: URL? {
         guard !closed else { return nil }
-        for process in [tcgetpgrp(master), pid] where process > 0 {
-            var info = proc_vnodepathinfo()
-            let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
-            guard proc_pidinfo(process, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { continue }
-            let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { bytes in
-                String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-            }
-            if !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
+        return directory(of: tcgetpgrp(master)) ?? directory(of: pid)
+    }
+
+    private func directory(of process: pid_t) -> URL? {
+        guard process > 0 else { return nil }
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(process, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
         }
-        return nil
+        return path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: true)
     }
 
     /// Hangs up on the shell and stops reporting its output and its exit.

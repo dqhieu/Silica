@@ -313,6 +313,7 @@ final class WorkspaceModel {
     }
 
     func showTerminal() {
+        if !isTerminalVisible { followActiveFile() }
         let terminal = terminal ?? makeTerminal()
         if !isTerminalVisible {
             withAnimation(.snappy(duration: 0.2)) { isTerminalVisible = true }
@@ -414,10 +415,32 @@ final class WorkspaceModel {
         return terminal
     }
 
-    /// Where a new shell starts: the project's folder or, without one, the folder of
-    /// the file on show.
+    var terminalFile: URL? {
+        TerminalDirectory.fileToFollow(active: activeTab, passing: passingTab(in: focusedPane))
+    }
+
+    private var followedFolder: URL? {
+        TerminalDirectory.following(terminalFile, in: rootURL, enabled: EditorSettings.shared.terminalFollowsFile)
+    }
+
+    /// Never type a cd into a shell that may have a command in progress or
+    /// a half-written line. Switching tabs also keeps the editor's focus.
+    func followActiveFile() {
+        guard !isTerminalVisible || terminal?.isFocused != true,
+              let folder = followedFolder else { return }
+        let selected = terminals.firstIndex { $0 === terminal }
+        if let index = TerminalDirectory.tab(
+            current: terminals.map(\.shellDirectory), startedIn: terminals.map(\.startingDirectory),
+            selected: selected, for: folder
+        ) {
+            terminal = terminals[index]
+        } else {
+            makeTerminal()
+        }
+    }
+
     private var terminalDirectory: URL {
-        if let rootURL { return rootURL }
+        if let rootURL { return followedFolder ?? rootURL }
         if let activeTab, !activeTab.isUntitled { return activeTab.deletingLastPathComponent() }
         return URL(filePath: RealHome.path, directoryHint: .isDirectory)
     }

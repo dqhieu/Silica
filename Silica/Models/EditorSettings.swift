@@ -48,6 +48,7 @@ final class EditorSettings {
         static let appearance = "appearance"
         static let windowBackground = "windowBackground"
         static let usesGlassEffect = "usesGlassEffect"
+        static let terminalFollowsFile = "terminalFollowsFile"
         static let restoresTabs = "restoresOpenTabs"
         static let pinsParentFolders = "fileTreePinsParentFolders"
         static let expandsFoldersWithArrowKeys = "fileTreeExpandsFoldersWithArrowKeys"
@@ -193,6 +194,13 @@ final class EditorSettings {
         }
     }
 
+    var terminalFollowsFile: Bool {
+        didSet {
+            guard terminalFollowsFile != oldValue else { return }
+            store(terminalFollowsFile, Key.terminalFollowsFile, isDefault: !terminalFollowsFile)
+        }
+    }
+
     /// Asks a project's git remote for new commits every few minutes, so the
     /// count of commits to pull is current without pressing Fetch. Off unless
     /// it's turned on: it goes to the network unasked, and where each use of an
@@ -328,6 +336,7 @@ final class EditorSettings {
         windowBackground = defaults.string(forKey: Key.windowBackground)
             .flatMap(WindowBackground.init(rawValue:)) ?? .translucent
         usesGlassEffect = defaults.object(forKey: Key.usesGlassEffect) as? Bool ?? true
+        terminalFollowsFile = defaults.bool(forKey: Key.terminalFollowsFile)
         restoresTabs = defaults.object(forKey: Key.restoresTabs) as? Bool ?? true
         pinsParentFolders = defaults.object(forKey: Key.pinsParentFolders) as? Bool ?? true
         expandsFoldersWithArrowKeys = defaults.bool(forKey: Key.expandsFoldersWithArrowKeys)
