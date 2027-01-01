@@ -163,7 +163,8 @@ nonisolated struct GitIgnoreFile: @unchecked Sendable {
                         var body = String(chars[(i + 1)..<close])
                         if body.hasPrefix("!") { body = "^" + body.dropFirst() }
                         body = body.replacingOccurrences(of: "\\", with: "\\\\")
-                        out += "[" + body + "]"
+                        // Git treats a slash as outside every class, including `!…` classes.
+                        out += "(?!/)[" + body + "]"
                         i = close + 1
                         continue
                     }

@@ -300,3 +300,20 @@ struct GitIgnoreByteOrderMarkTests {
         #expect(rules.isIgnored("notes.md", isDirectory: false))
     }
 }
+
+@Suite("GitIgnoreFile: character classes")
+struct GitIgnoreCharacterClassTests {
+    @Test func negatedClassDoesNotMatchASlash() {
+        let rules = GitIgnoreFile(base: "", contents: "/build[!x]cache.log\n")
+        #expect(rules.decision(for: "build-cache.log", isDirectory: false) == true)
+        #expect(rules.decision(for: "build/cache.log", isDirectory: false) == nil)
+        #expect(rules.decision(for: "buildxcache.log", isDirectory: false) == nil)
+    }
+
+    @Test func rangedClassDoesNotMatchASlash() {
+        let rules = GitIgnoreFile(base: "", contents: "/build[.-0]cache.log\n")
+        #expect(rules.decision(for: "build0cache.log", isDirectory: false) == true)
+        #expect(rules.decision(for: "build.cache.log", isDirectory: false) == true)
+        #expect(rules.decision(for: "build/cache.log", isDirectory: false) == nil)
+    }
+}
